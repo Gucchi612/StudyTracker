@@ -1,1 +1,6 @@
 # 処理設計書
+
+## ENV-00 ARC-004〜006
+dev/test単独指定と通常・移行の全設定を許可リストで検証してから接続する。両接続の実DB・ユーザー照合後に専用スキーマでFlywayを実行し、通常接続をHikariCPとHibernateのvalidateに渡す。失敗時は起動中止。テストデータはtest通常接続を再照合したトランザクション内だけで用意しロールバックする。
+
+BootのFlyway自動構成を除外し、DatabaseConfigで明示実行する。接続URLはARC-003の固定値とDB名を完全一致で比較する。テストクラスパスのtest-only.markerがある場合はtest以外を拒否する。初期化時は同一接続でCheckedDataSource.verifyを実行する。通常起動でデータを投入・消去しない。

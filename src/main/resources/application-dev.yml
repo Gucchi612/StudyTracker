@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: ${DEV_URL:}
+    username: ${DEV_USER:}
+    password: ${DEV_PASSWORD:}
+  flyway:
+    url: ${DEV_MIGRATION_URL:}
+    user: ${DEV_MIGRATION_USER:}
+    password: ${DEV_MIGRATION_PASSWORD:}

@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ -x .local/jdk/Contents/Home/bin/java ]]; then
+    export JAVA_HOME="$PWD/.local/jdk/Contents/Home"
+fi
+case "${1:-}" in
+    run) prefix=DEV; export SPRING_PROFILES_ACTIVE=dev ;;
+    test|package) prefix=TEST; export SPRING_PROFILES_ACTIVE=test ;;
+    *) echo "usage: $0 run|test|package" >&2; exit 2 ;;
+esac
+# .env をシェルとして実行せず、対象の6項目だけを子プロセスへ渡す。
+unset POSTGRES_PASSWORD
+for key in URL USER PASSWORD MIGRATION_URL MIGRATION_USER MIGRATION_PASSWORD; do
+    unset "DEV_$key" "TEST_$key"
+done
+while IFS='=' read -r key value; do
+    case "$key" in
+        "${prefix}_URL"|"${prefix}_USER"|"${prefix}_PASSWORD"|"${prefix}_MIGRATION_URL"|"${prefix}_MIGRATION_USER"|"${prefix}_MIGRATION_PASSWORD")
+            export "$key=$value" ;;
+    esac
+done < .env
+if [[ $1 == run ]]; then
+    exec ./mvnw spring-boot:run
+fi
+exec ./mvnw "$1"

@@ -1,1 +1,51 @@
 # 資格学習管理アプリ「StudyTracker」
+
+## 共通基盤の起動（macOS）
+
+リポジトリ直下で実行する。Docker Desktopを起動し、JDK 21を用意する。この端末では `.local/jdk/Contents/Home` をスクリプトが優先する。他の端末では `export JAVA_HOME="$(/usr/libexec/java_home -v 21)"` でシェル内だけ設定する。初回はMavenとイメージの取得にネット接続が必要。
+
+```sh
+# 新規環境で .env と既存Volumeがない場合のみ実行
+./scripts/init-env
+```
+
+既存環境では上の手順を省略する。.env（権限600）は自動生成した秘密を含む。再生成しても既存DBのパスワードは変わらない。紛失時は再初期化せず管理者に確認する。内容や展開済みのCompose設定を共有しない。
+
+```sh
+docker compose up -d --wait db
+docker compose ps
+./scripts/study test
+./scripts/study package
+./scripts/study run
+```
+
+testは `./mvnw test`、packageは `./mvnw package`（テスト含む）、runは `./mvnw spring-boot:run`。スクリプトが.envの対象環境の6項目だけを選択する。開発はdev、テストはtest。外部のSPRING_DATASOURCE_*、SPRING_FLYWAY_*等で上書きしない。ポート5432・8080が競合したら他プロジェクトを停止せず、接続許可リストを含め変更範囲を確認する。
+
+別ターミナルで次を実行する。GETは200、トークンなしPOSTは403。現段階では業務画面がないので `/` は404。停止は起動側でCtrl+C、その後 `docker compose stop db`。通常停止ではVolumeを削除しない。
+
+```sh
+curl -I http://127.0.0.1:8080/vendor/bootstrap/bootstrap.min.css
+curl -i -X POST http://127.0.0.1:8080/vendor/bootstrap/bootstrap.min.css
+```
+
+## DB管理
+
+PostgreSQL 17のNamed Volumeを利用する。初回のみdocker/init.sqlで管理者と別に環境・用途別の4ロールを準備する。アプリ起動時に両接続を照合しFlywayでstudyスキーマを移行後、Hibernateで検証する。適用済みSQLを編集せず、新規移行で業務表ごとに通常ロールへDMLを明示付与する。
+
+```sh
+for db in studytracker studytracker_test; do
+  docker compose exec -T db psql -U studytracker_admin -d "$db" \
+    -c 'SELECT current_database(), version, checksum, success FROM study.flyway_schema_history'
+done
+```
+
+開発DBの手動退避はアプリ停止後、リポジトリ外の本人専用ディレクトリに保存する。
+
+```sh
+umask 077
+backup_dir=$(mktemp -d "$HOME/studytracker-backup.XXXXXXXX") &&
+docker compose exec -T db pg_dump -U studytracker_admin -d studytracker -Fc > "$backup_dir/dev.dump" &&
+docker compose exec -T db pg_restore -l < "$backup_dir/dev.dump"
+```
+
+復元は退避元と復元先を照合し、同じロールがある隔離したPostgreSQLの空DBで `pg_restore --exit-on-error -d <隔離DB名> <退避ファイル>` を実行する。利用開始前にスキーマ、件数、親子関係、集計を照合する。既存DBへの上書きは別途承認と事前退避が必要。

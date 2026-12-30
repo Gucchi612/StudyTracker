@@ -1,0 +1,17 @@
+server:
+  address: 127.0.0.1
+  port: 8080
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  sql.init.mode: never
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+    properties.hibernate.default_schema: study
+  thymeleaf.check-template-location: false
+logging.level:
+  org.flywaydb: WARN
+  org.hibernate.orm.connections.pooling: WARN

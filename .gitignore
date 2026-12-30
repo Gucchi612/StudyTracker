@@ -43,3 +43,6 @@ secrets/
 *.pfx
 *.jks
 *.keystore
+
+# プロジェクト専用JDK
+.local/

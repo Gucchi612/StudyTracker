@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+set -C
+git check-ignore -q .env
+while IFS= read -r line; do
+    case "$line" in
+        *_PASSWORD=) line+="$(openssl rand -hex 32)" ;;
+    esac
+    printf '%s\n' "$line"
+done < .env.example > .env
