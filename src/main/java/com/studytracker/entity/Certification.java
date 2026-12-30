@@ -56,6 +56,16 @@ public class Certification {
 
     public Certification(String name, LocalDate examDate, int targetMinutes,
                          LearningStatus status, ExamResult result) {
+        setDetails(name, examDate, targetMinutes, status, result);
+    }
+
+    public void update(String name, LocalDate examDate, int targetMinutes,
+                       LearningStatus status, ExamResult result) {
+        setDetails(name, examDate, targetMinutes, status, result);
+    }
+
+    private void setDetails(String name, LocalDate examDate, int targetMinutes,
+                            LearningStatus status, ExamResult result) {
         this.name = name;
         this.examDate = examDate;
         this.targetMinutes = targetMinutes;

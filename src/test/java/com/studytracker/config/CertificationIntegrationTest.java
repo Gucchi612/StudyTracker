@@ -1,11 +1,14 @@
 package com.studytracker.config;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import javax.sql.DataSource;
+
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CertificationIntegrationTest {
     private static final String PATH = "/certifications";
 
+    @Autowired EntityManager entityManager;
     @Autowired DataSource source;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
@@ -229,5 +233,203 @@ class CertificationIntegrationTest {
     void missingOrInvalidId(String id) throws Exception {
         mvc.perform(get(PATH + "/" + id)).andExpect(redirectedUrl(PATH))
                 .andExpect(flash().attribute("notice", "資格が見つかりません"));
+    }
+
+    private String editPath(long id) {
+        return PATH + "/" + id + "/edit";
+    }
+
+    private void flushChanges() {
+        // テストの外側のトランザクションが終了する前に実際のSQLと監査処理を確認する。
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private Map<String, Object> row(long id) {
+        return jdbc.queryForMap("select * from study.certifications where id=?", id);
+    }
+
+    private void update(long id, MultiValueMap<String, String> form) throws Exception {
+        mvc.perform(post(editPath(id)).params(form).with(csrf()))
+                .andExpect(redirectedUrl(PATH + "/" + id))
+                .andExpect(flash().attribute("success", "資格を更新しました"));
+        flushChanges();
+    }
+
+    @Test
+    void editLinksAndStoredValuesAndCancel() throws Exception {
+        var form = fields();
+        form.set("examDate", "2024-02-29");
+        form.set("status", "IN_PROGRESS");
+        form.set("result", "FAILED");
+        long id = register(form);
+        flushChanges();
+        var before = snapshot();
+        for (var path : List.of(PATH, PATH + "/" + id)) {
+            mvc.perform(get(path)).andExpect(content().string(containsString("href=\"" + editPath(id) + "\"")));
+        }
+        mvc.perform(get(editPath(id))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("ID " + id)))
+                .andExpect(content().string(containsString("action=\"" + editPath(id) + "\"")))
+                .andExpect(content().string(containsString("name=\"_csrf\"")))
+                .andExpect(content().string(not(containsString("name=\"id\""))))
+                .andExpect(content().string(containsString("value=\"資格A\"")))
+                .andExpect(content().string(containsString("value=\"2024-02-29\"")))
+                .andExpect(content().string(containsString("value=\"90\"")))
+                .andExpect(content().string(matchesPattern("(?s).*value=\"IN_PROGRESS\"\\s+selected=\"selected\">学習中.*")))
+                .andExpect(content().string(matchesPattern("(?s).*value=\"FAILED\"\\s+selected=\"selected\">不合格.*")))
+                .andExpect(content().string(containsString("href=\"" + PATH + "/" + id + "\"")));
+        mvc.perform(get(PATH + "/" + id)).andExpect(status().isOk());
+        flushChanges();
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void changesAllFieldsOnlyOnPathIdAndAllowsDuplicateNames() throws Exception {
+        long other = register(fields());
+        var initial = fields();
+        initial.set("name", "資格B");
+        long id = register(initial);
+        flushChanges();
+        var before = row(id);
+        var untouched = row(other);
+        var form = fields();
+        form.set("name", "　資格A\t");
+        form.set("examDate", "2000-02-29");
+        form.set("targetMinutes", "60000");
+        form.set("status", "COMPLETED");
+        form.set("result", "PASSED");
+        form.set("id", Long.toString(other));
+        update(id, form);
+        var after = row(id);
+        assertEquals("資格A", after.get("name"));
+        assertEquals("2000-02-29", after.get("exam_date").toString());
+        assertEquals(60000, after.get("target_minutes"));
+        assertEquals("COMPLETED", after.get("status"));
+        assertEquals("PASSED", after.get("result"));
+        assertEquals(before.get("created_at"), after.get("created_at"));
+        assertTrue(((Timestamp) after.get("updated_at")).after((Timestamp) before.get("updated_at")));
+        assertEquals(untouched, row(other));
+        form.set("examDate", "");
+        update(id, form);
+        assertNull(row(id).get("exam_date"));
+    }
+
+    @Test
+    void changesStatusAndResultIndependently() throws Exception {
+        var form = fields();
+        form.set("status", "IN_PROGRESS");
+        long id = register(form);
+        form.set("status", "COMPLETED");
+        update(id, form);
+        assertEquals("COMPLETED", row(id).get("status"));
+        assertEquals("NOT_TAKEN", row(id).get("result"));
+        form.set("result", "PASSED");
+        update(id, form);
+        assertEquals("COMPLETED", row(id).get("status"));
+        assertEquals("PASSED", row(id).get("result"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 100})
+    void acceptsEditBoundaries(int length) throws Exception {
+        long id = register(fields());
+        var form = fields();
+        String name = "📘".repeat(length);
+        int minutes = length == 1 ? 1 : 60000;
+        form.set("name", " " + name + "　");
+        form.set("targetMinutes", Integer.toString(minutes));
+        update(id, form);
+        assertEquals(name, row(id).get("name"));
+        assertEquals(minutes, row(id).get("target_minutes"));
+    }
+
+    @Test
+    void sameValuesPreserveBothTimestamps() throws Exception {
+        long id = register(fields());
+        flushChanges();
+        var before = snapshot();
+        update(id, fields());
+        assertEquals(before, snapshot());
+        var form = fields();
+        form.set("name", " \t資格A　");
+        form.set("targetMinutes", "090");
+        form.set("examDate", "");
+        update(id, form);
+        assertEquals(before, snapshot());
+    }
+
+    private void rejectEdit(MultiValueMap<String, String> form, String field) throws Exception {
+        var original = fields();
+        original.set("name", "変更前");
+        original.set("targetMinutes", "5");
+        long id = register(original);
+        register(fields());
+        flushChanges();
+        var before = snapshot();
+        mvc.perform(post(editPath(id)).params(form).with(csrf()))
+                .andExpect(status().isOk()).andExpect(view().name("certifications/form"))
+                .andExpect(model().attribute("editId", id))
+                .andExpect(model().attribute("issues", org.hamcrest.Matchers.hasKey(field)))
+                .andExpect(content().string(containsString("action=\"" + editPath(id) + "\"")))
+                .andExpect(content().string(containsString("入力内容に誤りがあります")));
+        flushChanges();
+        assertEquals(before, snapshot());
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalid")
+    void rejectsInvalidEdit(String field, String value) throws Exception {
+        var form = fields();
+        form.set(field, value);
+        rejectEdit(form, field);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "status", "result", "targetMinutes"})
+    void rejectsMissingEditField(String field) throws Exception {
+        var form = fields();
+        form.remove(field);
+        rejectEdit(form, field);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "status", "result", "targetMinutes", "examDate"})
+    void rejectsDuplicateEditField(String field) throws Exception {
+        var form = fields();
+        form.set("examDate", "2000-02-29");
+        form.add(field, form.getFirst(field));
+        rejectEdit(form, field);
+    }
+
+    @Test
+    void editCsrfRejectionLeavesAllColumnsUnchanged() throws Exception {
+        long id = register(fields());
+        flushChanges();
+        var before = snapshot();
+        var form = fields();
+        form.set("name", "拒否する値");
+        mvc.perform(post(editPath(id)).params(form)).andExpect(status().isForbidden());
+        flushChanges();
+        assertEquals(before, snapshot());
+        mvc.perform(post(editPath(id)).params(form).with(csrf().useInvalidToken()))
+                .andExpect(status().isForbidden());
+        flushChanges();
+        assertEquals(before, snapshot());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "abc", "9223372036854775807", "9223372036854775808"})
+    void missingEditTargetReturnsToList(String id) throws Exception {
+        register(fields());
+        flushChanges();
+        var before = snapshot();
+        String path = PATH + "/" + id + "/edit";
+        for (var request : List.of(get(path), post(path).params(fields()).with(csrf()), post(path).with(csrf()))) {
+            mvc.perform(request).andExpect(redirectedUrl(PATH))
+                    .andExpect(flash().attribute("notice", "資格が見つかりません"));
+        }
+        flushChanges();
+        assertEquals(before, snapshot());
     }
 }

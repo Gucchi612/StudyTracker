@@ -5,7 +5,10 @@
 <header th:replace="~{common :: header}"></header>
 <main class="wrap narrow">
   <a class="back" th:href="@{/certifications}">← 資格一覧へ戻る</a>
-  <h1>資格詳細</h1>
+  <div class="heading">
+    <h1>資格詳細</h1>
+    <a class="btn btn-primary" th:href="@{/certifications/{id}/edit(id=${item.id})}">資格を編集</a>
+  </div>
   <p class="alert alert-success" role="status" th:if="${success}" th:text="${success}"></p>
   <article class="panel padded">
     <h2 class="identity"><strong th:text="${item.name}"></strong><small th:text="|（ID ${item.id}・試験予定日 ${item.examDate}）|"></small></h2>

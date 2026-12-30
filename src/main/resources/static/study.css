@@ -29,13 +29,14 @@ h1 { font-size: clamp(23px, 3vw, 29px); font-weight: 700; }
 h2 { font-size: 21px; font-weight: 700; }
 .empty h2 { margin: 23px 0 12px; }
 .empty p, small, .form-text, dt, .mobile-label { color: var(--muted); font-size: 14px; font-weight: 400; }
-.row-grid { display: grid; grid-template-columns: minmax(0, 1fr) 18% 18% 12% 14px; align-items: center; padding: 21px 28px; gap: 10px; }
+.row-grid { display: grid; grid-template-columns: minmax(0, 1fr) 18% 18% 12% 52px; align-items: center; padding: 21px 28px; gap: 10px; }
 .columns { background: #f9fbfc; font-size: 14px; font-weight: 600; color: var(--muted); padding-block: 16px; }
-.entry { border-top: 1px solid var(--line); color: var(--ink); }
-.entry:hover, .entry:focus-visible { background: #f0faf8; outline-offset: -3px; }
+.entry { position: relative; border-top: 1px solid var(--line); color: var(--ink); }
+.entry:hover, .entry:focus-within { background: #f0faf8; }
 .identity { overflow-wrap: anywhere; white-space: pre-wrap; }
 .identity small { display: block; margin-top: 6px; }
-.arrow { color: var(--teal); font-size: 26px; }
+.edit-link { position: relative; z-index: 2; text-align: center; padding: 7px 9px; font-size: 14px; font-weight: 600; border: 1px solid #bed6d4; border-radius: 8px; }
+.edit-link:hover { color: white; background: var(--teal); }
 .mobile-label { display: none; }
 .status { display: inline-flex; gap: 7px; align-items: center; width: fit-content; padding: 5px 12px; font-size: 14px; font-weight: 600; border-radius: 20px; background: #edf1f5; color: #546474; }
 .status::before { content: ""; background: currentColor; width: 7px; height: 7px; border-radius: 50%; }
@@ -55,10 +56,11 @@ label { display: block; font-weight: 600; margin-bottom: 7px; }
 @media (max-width: 760px) {
   .columns { display: none; }
   .entry { grid-template-columns: 1fr auto auto; font-size: 14px; padding: 19px 16px; position: relative; }
-  .entry:first-of-type { border-top: 0; }
+  .columns + .entry { border-top: 0; }
   .identity { grid-column: 1 / -1; padding-right: 12px; font-size: 16px; }
   .mobile-label { display: inline; }
-  .arrow { position: absolute; right: 16px; top: 15px; }
+  .entry .identity { padding-right: 60px; }
+  .edit-link { position: absolute; right: 16px; top: 15px; }
   .btn { padding-inline: 12px; }
   .status { padding: 4px 8px; }
 }

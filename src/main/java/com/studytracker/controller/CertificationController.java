@@ -47,8 +47,59 @@ public class CertificationController {
 
     @PostMapping("/certifications")
     String register(@RequestParam MultiValueMap<String, String> params, Model model, RedirectAttributes redirect) {
-        var form = new CertificationForm(params.getFirst("name"), params.getFirst("examDate"),
+        var form = readForm(params);
+        var errors = validate(form, params);
+        if (!errors.isEmpty()) {
+            return showForm(model, form, errors);
+        }
+        long id = service.register(form);
+        redirect.addFlashAttribute("success", "資格を登録しました");
+        return "redirect:/certifications/" + id;
+    }
+
+    @GetMapping("/certifications/{id}/edit")
+    String edit(@PathVariable String id, Model model, RedirectAttributes redirect) {
+        Long key = parseId(id);
+        if (key == null) {
+            return missing(redirect);
+        }
+        var form = service.editForm(key);
+        if (form.isEmpty()) {
+            return missing(redirect);
+        }
+        model.addAttribute("editId", key);
+        return showForm(model, form.get(), Map.of());
+    }
+
+    @PostMapping("/certifications/{id}/edit")
+    String update(@PathVariable String id, @RequestParam MultiValueMap<String, String> params,
+                  Model model, RedirectAttributes redirect) {
+        Long key = parseId(id);
+        if (key == null) {
+            return missing(redirect);
+        }
+        var form = readForm(params);
+        var errors = validate(form, params);
+        if (!errors.isEmpty()) {
+            if (service.find(key).isEmpty()) {
+                return missing(redirect);
+            }
+            model.addAttribute("editId", key);
+            return showForm(model, form, errors);
+        }
+        if (!service.update(key, form)) {
+            return missing(redirect);
+        }
+        redirect.addFlashAttribute("success", "資格を更新しました");
+        return "redirect:/certifications/" + key;
+    }
+
+    private CertificationForm readForm(MultiValueMap<String, String> params) {
+        return new CertificationForm(params.getFirst("name"), params.getFirst("examDate"),
                 params.getFirst("targetMinutes"), params.getFirst("status"), params.getFirst("result"));
+    }
+
+    private Map<String, String> validate(CertificationForm form, MultiValueMap<String, String> params) {
         var errors = new HashMap<String, String>();
         validator.validate(form).forEach(v -> errors.put(v.getPropertyPath().toString(), v.getMessage()));
         form.checkSelectionsAndDate(errors);
@@ -57,12 +108,7 @@ public class CertificationController {
                 errors.put(field, "値は1つだけ指定してください");
             }
         }
-        if (!errors.isEmpty()) {
-            return showForm(model, form, errors);
-        }
-        long id = service.register(form);
-        redirect.addFlashAttribute("success", "資格を登録しました");
-        return "redirect:/certifications/" + id;
+        return errors;
     }
 
     private String showForm(Model model, CertificationForm form, Map<String, String> errors) {
@@ -75,18 +121,32 @@ public class CertificationController {
 
     @GetMapping("/certifications/{id}")
     String detail(@PathVariable String id, Model model, RedirectAttributes redirect) {
-        if (id.matches("[0-9]{1,19}")) {
-            try {
-                long key = Long.parseLong(id);
-                var item = service.find(key);
-                if (item.isPresent()) {
-                    model.addAttribute("item", item.get());
-                    return "certifications/detail";
-                }
-            } catch (NumberFormatException ex) {
-                // BIGINTの範囲外も不存在と同じ案内にする。
-            }
+        Long key = parseId(id);
+        if (key == null) {
+            return missing(redirect);
         }
+        var item = service.find(key);
+        if (item.isEmpty()) {
+            return missing(redirect);
+        }
+        model.addAttribute("item", item.get());
+        return "certifications/detail";
+    }
+
+    private Long parseId(String id) {
+        if (!id.matches("[0-9]{1,19}")) {
+            return null;
+        }
+        try {
+            long key = Long.parseLong(id);
+            return key > 0 ? key : null;
+        } catch (NumberFormatException ex) {
+            // BIGINTの範囲外も不存在と同じ案内にする。
+            return null;
+        }
+    }
+
+    private String missing(RedirectAttributes redirect) {
         redirect.addFlashAttribute("notice", "資格が見つかりません");
         return "redirect:/certifications";
     }
