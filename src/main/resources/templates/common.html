@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${title} + ' | StudyTracker'"></title>
+  <link rel="stylesheet" th:href="@{/vendor/bootstrap/bootstrap.min.css}">
+  <link rel="stylesheet" th:href="@{/study.css}">
+</head>
+<body>
+<header th:fragment="header">
+  <nav class="wrap d-flex align-items-center" aria-label="メイン">
+    <a class="brand" th:href="@{/}">
+      <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#087c71"/>
+        <path d="M7 10q6-1 11 3 5-4 11-3v15q-6-1-11 3-5-4-11-3zM18 13v15" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+      </svg>StudyTracker
+    </a>
+    <a class="nav-item" th:href="@{/certifications}">資格一覧</a>
+  </nav>
+</header>
+<span th:fragment="status(value)" class="status" th:classappend="${value.name()}" th:text="${value.label}"></span>
+</body>
+</html>

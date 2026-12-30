@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{common :: head('資格一覧')}"></head>
+<body>
+<header th:replace="~{common :: header}"></header>
+<main class="wrap">
+  <div class="heading">
+    <h1>資格一覧 <span class="count" th:text="|${items.size()}件|"></span></h1>
+    <a class="btn btn-primary" th:href="@{/certifications/new}"><span aria-hidden="true">＋</span> 資格を登録</a>
+  </div>
+  <p th:if="${notice}" class="alert alert-warning" role="alert" th:text="${notice}"></p>
+  <section class="panel empty text-center" th:if="${items.isEmpty()}">
+    <svg viewBox="0 0 160 112" width="160" height="112" aria-hidden="true">
+      <ellipse cx="80" cy="97" rx="68" ry="6" fill="#e2efed"/>
+      <circle cx="79" cy="55" r="50" fill="#e8f7f2"/>
+      <g stroke="#18485a" stroke-width="3" stroke-linejoin="round">
+        <path fill="#67c7af" d="M37 23h24v72H37z"/>
+        <path fill="#fff" d="M61 35h23v60H61z"/>
+        <path fill="#ffcf80" d="m85 33 19-6 20 62-19 6z"/>
+        <path d="M37 35h24M37 82h24M67 45h11M67 50h11M89 45l19-6M101 83l19-6"/>
+      </g>
+    </svg>
+    <h2>資格がありません</h2>
+    <p>「資格を登録」から、最初の資格と目標学習時間を設定しましょう。</p>
+  </section>
+  <div class="panel" th:unless="${items.isEmpty()}">
+    <div class="row-grid columns" aria-hidden="true">
+      <span>資格名・試験予定日</span><span>目標学習時間</span><span>学習ステータス</span><span>試験結果</span>
+    </div>
+    <a class="row-grid entry" th:each="item : ${items}" th:href="@{/certifications/{id}(id=${item.id})}">
+      <span class="identity"><strong th:text="${item.name}"></strong><small th:text="|（ID ${item.id}・試験予定日 ${item.examDate}）|"></small></span>
+      <span><span class="mobile-label">目標 </span><span th:text="${item.targetTime}"></span></span>
+      <span th:replace="~{common :: status(${item.status})}"></span>
+      <span th:text="${item.result}"></span>
+      <span class="arrow" aria-hidden="true">›</span>
+    </a>
+  </div>
+</main>
+</body>
+</html>

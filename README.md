@@ -1,6 +1,6 @@
 # 資格学習管理アプリ「StudyTracker」
 
-## 共通基盤の起動（macOS）
+## 起動（macOS）
 
 リポジトリ直下で実行する。Docker Desktopを起動し、JDK 21を用意する。この端末では `.local/jdk/Contents/Home` をスクリプトが優先する。他の端末では `export JAVA_HOME="$(/usr/libexec/java_home -v 21)"` でシェル内だけ設定する。初回はMavenとイメージの取得にネット接続が必要。
 
@@ -21,7 +21,15 @@ docker compose ps
 
 testは `./mvnw test`、packageは `./mvnw package`（テスト含む）、runは `./mvnw spring-boot:run`。スクリプトが.envの対象環境の6項目だけを選択する。開発はdev、テストはtest。外部のSPRING_DATASOURCE_*、SPRING_FLYWAY_*等で上書きしない。ポート5432・8080が競合したら他プロジェクトを停止せず、接続許可リストを含め変更範囲を確認する。
 
-別ターミナルで次を実行する。GETは200、トークンなしPOSTは403。現段階では業務画面がないので `/` は404。停止は起動側でCtrl+C、その後 `docker compose stop db`。通常停止ではVolumeを削除しない。
+## 資格登録・一覧・詳細（反復1）
+
+1. [トップ](http://127.0.0.1:8080/)から資格一覧（`GET /certifications`）へ進む。ID昇順で全件表示する。
+2. 「資格を登録」（`GET /certifications/new`）で資格名・目標学習時間を入力する。予定日は任意。状態は未着手、結果は未受験から変更できる。
+3. 「登録する」（`POST /certifications`）で詳細（`GET /certifications/{id}`）へ移動する。90分なら「1時間30分」と表示される。「資格一覧へ戻る」で同じIDを確認する。
+
+通常起動では開発DBに保存される。編集・削除は未実装のため、残してよい資格を登録する。F-001は実装済み。F-002・003は基本表示までで、集計・達成率・試験までの日数等は後続反復で扱う。
+
+別ターミナルで次を実行すると、CSSのGET相当のHEADは200、トークンなしPOSTは403。停止は起動側でCtrl+C、その後 `docker compose stop db`。通常停止ではVolumeを削除しない。
 
 ```sh
 curl -I http://127.0.0.1:8080/vendor/bootstrap/bootstrap.min.css

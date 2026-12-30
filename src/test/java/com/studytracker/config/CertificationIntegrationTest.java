@@ -1,0 +1,233 @@
+package com.studytracker.config;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import javax.sql.DataSource;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@AutoConfigureMockMvc
+@Transactional
+class CertificationIntegrationTest {
+    private static final String PATH = "/certifications";
+
+    @Autowired DataSource source;
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+
+    @BeforeEach
+    void verifyTestConnection() throws Exception {
+        CheckedDataSource.verify(DataSourceUtils.getConnection(source),
+                "studytracker_test", "studytracker_test_app");
+    }
+
+    private MultiValueMap<String, String> fields() {
+        var data = new LinkedMultiValueMap<String, String>();
+        data.set("name", "資格A");
+        data.set("targetMinutes", "90");
+        data.set("status", "NOT_STARTED");
+        data.set("result", "NOT_TAKEN");
+        return data;
+    }
+
+    private List<Map<String, Object>> snapshot() {
+        return jdbc.queryForList("select * from study.certifications order by id");
+    }
+
+    private long register(MultiValueMap<String, String> fields) throws Exception {
+        var response = mvc.perform(post(PATH).params(fields).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute("success", "資格を登録しました"))
+                .andReturn().getResponse();
+        String url = response.getRedirectedUrl();
+        assertNotNull(url);
+        assertTrue(url.matches("/certifications/[0-9]+"));
+        return Long.parseLong(url.substring(PATH.length() + 1));
+    }
+
+    @Test
+    void topAndNewForm() throws Exception {
+        mvc.perform(get("/")).andExpect(redirectedUrl(PATH));
+        mvc.perform(get(PATH + "/new")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"_csrf\"")))
+                .andExpect(content().string(matchesPattern("(?s).*<option value=\"NOT_STARTED\"\\s+selected=\"selected\">未着手</option>.*")))
+                .andExpect(content().string(matchesPattern("(?s).*<option value=\"NOT_TAKEN\"\\s+selected=\"selected\">未受験</option>.*")))
+                .andExpect(content().string(containsString("キャンセル")));
+    }
+
+    @Test
+    void listsAllRowsWithoutPagination() throws Exception {
+        jdbc.update("""
+                insert into study.certifications(name,target_minutes,status,result,created_at,updated_at)
+                select '一覧検証' || i, 30, 'NOT_STARTED', 'NOT_TAKEN', now(), now()
+                from generate_series(1,101) as i
+                """);
+        var ids = jdbc.queryForList("select id from study.certifications order by id", Long.class);
+        String page = mvc.perform(get(PATH)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        int previous = -1;
+        for (long id : ids) {
+            int position = page.indexOf("href=\"/certifications/" + id + "\"");
+            assertTrue(position > previous);
+            previous = position;
+        }
+    }
+
+    @Test
+    void duplicatesRemainDistinctAndOrdered() throws Exception {
+        var form = fields();
+        form.set("name", " \t　資格A　\t ");
+        form.set("examDate", "2000-02-29");
+        long first = register(form);
+        form.set("targetMinutes", "1500");
+        long second = register(form);
+        assertTrue(first < second);
+        String page = mvc.perform(get(PATH)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("1時間30分")))
+                .andExpect(content().string(containsString("25時間")))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String firstLabel = "ID " + first + "・試験予定日 2000/02/29";
+        String secondLabel = "ID " + second + "・試験予定日 2000/02/29";
+        assertTrue(page.contains(firstLabel) && page.indexOf(firstLabel) < page.indexOf(secondLabel));
+        mvc.perform(get(PATH + "/" + first)).andExpect(status().isOk())
+                .andExpect(content().string(containsString(firstLabel)))
+                .andExpect(content().string(containsString("1時間30分")))
+                .andExpect(content().string(containsString("未着手")))
+                .andExpect(content().string(containsString("未受験")));
+        mvc.perform(get(PATH + "/" + second)).andExpect(content().string(containsString("25時間")));
+        var row = jdbc.queryForMap("select * from study.certifications where id=?", first);
+        assertEquals("資格A", row.get("name"));
+        assertEquals("2000-02-29", row.get("exam_date").toString());
+        assertNotNull(row.get("created_at"));
+        assertEquals(row.get("created_at"), row.get("updated_at"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 100})
+    void codePointAndTimeBoundaries(int size) throws Exception {
+        var form = fields();
+        String name = "📘".repeat(size);
+        form.set("name", "　" + name + "\t");
+        form.set("examDate", "");
+        form.set("targetMinutes", size == 1 ? "1" : "60000");
+        form.set("status", size == 1 ? "COMPLETED" : "IN_PROGRESS");
+        form.set("result", size == 1 ? "FAILED" : "PASSED");
+        long id = register(form);
+        var row = jdbc.queryForMap("select * from study.certifications where id=?", id);
+        assertEquals(name, row.get("name"));
+        assertNull(row.get("exam_date"));
+        assertEquals(form.getFirst("status"), row.get("status"));
+        assertEquals(form.getFirst("result"), row.get("result"));
+        mvc.perform(get(PATH + "/" + id)).andExpect(content().string(containsString("未設定")))
+                .andExpect(content().string(containsString(size == 1 ? "1分" : "1000時間")));
+    }
+
+    @Test
+    void escapesMarkup() throws Exception {
+        var form = fields();
+        form.set("name", "<script>alert(1)</script>");
+        long id = register(form);
+        for (String path : List.of(PATH, PATH + "/" + id)) {
+            mvc.perform(get(path)).andExpect(content().string(containsString("&lt;script&gt;")))
+                    .andExpect(content().string(not(containsString("<script>"))));
+        }
+    }
+
+    static Stream<Arguments> invalid() {
+        return Stream.of(
+                Arguments.of("name", "　 \t"), Arguments.of("name", "📘".repeat(101)),
+                Arguments.of("name", ""), Arguments.of("name", "あ".repeat(101)),
+                Arguments.of("examDate", "2025-02-29"), Arguments.of("examDate", "2000-13-01"),
+                Arguments.of("examDate", "0000-01-01"), Arguments.of("examDate", "5874898-01-01"),
+                Arguments.of("examDate", "abc"), Arguments.of("targetMinutes", "0"),
+                Arguments.of("targetMinutes", "60001"), Arguments.of("targetMinutes", "-1"),
+                Arguments.of("targetMinutes", "1.2"), Arguments.of("targetMinutes", "1e2"),
+                Arguments.of("targetMinutes", ""), Arguments.of("targetMinutes", "abc"),
+                Arguments.of("targetMinutes", "9999999999999999999"),
+                Arguments.of("result", "INVALID"), Arguments.of("status", "INVALID"),
+                Arguments.of("result", ""), Arguments.of("status", ""));
+    }
+
+    private void reject(MultiValueMap<String, String> form, String field) throws Exception {
+        register(fields());
+        var before = snapshot();
+        var result = mvc.perform(post(PATH).params(form).with(csrf())).andExpect(status().isOk())
+                .andExpect(view().name("certifications/form"))
+                .andExpect(content().string(containsString("入力内容に誤りがあります")))
+                .andReturn();
+        var issues = (Map<?, ?>) result.getModelAndView().getModel().get("issues");
+        assertTrue(issues.containsKey(field));
+        assertTrue(result.getResponse().getContentAsString(StandardCharsets.UTF_8).contains(issues.get(field).toString()));
+        assertEquals(before, snapshot());
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalid")
+    void rejectsInvalidValues(String field, String value) throws Exception {
+        var form = fields();
+        form.set(field, value);
+        reject(form, field);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "targetMinutes", "status", "result"})
+    void rejectsMissingFields(String field) throws Exception {
+        var form = fields();
+        form.remove(field);
+        reject(form, field);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "targetMinutes", "status", "result", "examDate"})
+    void rejectsMultipleValues(String field) throws Exception {
+        var form = fields();
+        form.set("examDate", "2020-01-01");
+        form.add(field, form.getFirst(field));
+        reject(form, field);
+    }
+
+    @Test
+    void rejectsCsrfWithoutChangingRows() throws Exception {
+        register(fields());
+        var before = snapshot();
+        mvc.perform(post(PATH).params(fields())).andExpect(status().isForbidden());
+        assertEquals(before, snapshot());
+        mvc.perform(post(PATH).params(fields()).with(csrf().useInvalidToken())).andExpect(status().isForbidden());
+        assertEquals(before, snapshot());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "abc", "9223372036854775807", "9223372036854775808"})
+    void missingOrInvalidId(String id) throws Exception {
+        mvc.perform(get(PATH + "/" + id)).andExpect(redirectedUrl(PATH))
+                .andExpect(flash().attribute("notice", "資格が見つかりません"));
+    }
+}
