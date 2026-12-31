@@ -28,7 +28,7 @@ testは `./mvnw test`、packageは `./mvnw package`（テスト含む）、run�
 3. 「登録する」（`POST /certifications`）で詳細（`GET /certifications/{id}`）へ移動する。90分なら「1時間30分」と表示される。「資格一覧へ戻る」で同じIDを確認する。
 4. 一覧の「編集」または詳細の「資格を編集」から `GET /certifications/{id}/edit` を開く。IDを確認して5項目を編集し、「更新する」で同じURLにPOSTする。更新後は詳細に戻る。「キャンセル」は変更を保存せず詳細へ戻る。
 
-通常起動では開発DBに保存される。資格削除は未実装のため、残してよい資格を登録する。F-001・004は実装済み。F-002・003は基本表示までで、集計・達成率・試験までの日数等は後続反復で扱う。
+通常起動では開発DBに保存される。削除の確認には下記のテスト用起動手順を使う。F-001・004・005は実装済み。F-002・003は基本表示までで、集計・達成率・試験までの日数等は後続反復で扱う。
 
 ## 学習記録の登録・一覧（反復3）
 
@@ -45,6 +45,27 @@ testは `./mvnw test`、packageは `./mvnw package`（テスト含む）、run�
 2. 「更新する」で一覧に戻る。「キャンセル」は保存しない。いずれも資格の絞り込みとページ番号を維持し、日付変更で並びが変わっても移動先を追跡しない。
 3. 「削除」で資格・学習日・時間・記録IDを確認する。取消時は送信されない。承諾すると対象の1件だけが削除され、元のページがなくなれば最後の有効なページへ戻る。削除の動作確認には、消してよい検証用の記録を使う。
 4. JavaScriptや確認ダイアログを利用できない場合は削除できない。確認を求める通知が出た場合は一覧を開き直し、最新の内容を確認する。
+
+## 資格削除（反復5）
+
+この端末では通常起動中のアプリを止め、リポジトリ直下で次を実行する。テスト用DBで手動確認中は自動テストを並行実行しない。
+
+```sh
+docker compose up -d --no-recreate --wait db
+./scripts/study package && python3 - <<'PYTHON'
+import os, pathlib
+env = {k: os.environ[k] for k in ('HOME','PATH','LANG','TMPDIR') if k in os.environ}
+env.update(line.split('=', 1) for line in pathlib.Path('.env').read_text().splitlines() if line.startswith('TEST_'))
+env['SPRING_PROFILES_ACTIVE'] = 'test'
+java = '.local/jdk/Contents/Home/bin/java'
+os.execve(java, [java, '-jar', 'target/studytracker-0.0.1-SNAPSHOT.jar'], env)
+PYTHON
+```
+
+1. 起動ログのプロファイルが `test` であることを確認し、[資格一覧](http://127.0.0.1:8080/certifications)から検証用資格を新規登録する。以降はそのIDだけを操作する。
+2. 詳細の「資格を削除」で資格名・ID・試験予定日を確認する。取り消して再読込し、資格が残ることを確認する。
+3. その資格に記録を1件登録し、詳細で資格削除を承諾する。「学習記録があるため削除できません」と表示され、資格と記録が残ることを確認する。
+4. 学習記録一覧でその記録だけを削除し、再び詳細で資格削除を承諾する。一覧で成功通知と対象IDの消失を確認する。Ctrl+Cでアプリを止める。
 
 ## 疎通確認・停止
 

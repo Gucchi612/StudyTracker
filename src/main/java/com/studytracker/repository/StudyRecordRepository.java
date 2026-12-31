@@ -11,6 +11,8 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface StudyRecordRepository extends JpaRepository<StudyRecord, Long> {
+    boolean existsByCertificationId(long certificationId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<StudyRecord> findOneById(long id);
 

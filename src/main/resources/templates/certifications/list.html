@@ -8,6 +8,7 @@
     <h1>資格一覧 <span class="count" th:text="|${items.size()}件|"></span></h1>
     <a class="btn btn-primary" th:href="@{/certifications/new}"><span aria-hidden="true">＋</span> 資格を登録</a>
   </div>
+  <p th:if="${success}" class="alert alert-success" role="status" th:text="${success}"></p>
   <p th:if="${notice}" class="alert alert-warning" role="alert" th:text="${notice}"></p>
   <section class="panel empty text-center" th:if="${items.isEmpty()}">
     <svg viewBox="0 0 160 112" width="160" height="112" aria-hidden="true">

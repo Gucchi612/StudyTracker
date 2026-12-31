@@ -21,6 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.util.LinkedMultiValueMap;
@@ -431,5 +432,151 @@ class CertificationIntegrationTest {
         }
         flushChanges();
         assertEquals(before, snapshot());
+    }
+
+    private String deletePath(long id) {
+        return PATH + "/" + id + "/delete";
+    }
+
+    private List<List<Map<String, Object>>> allRows() {
+        flushChanges();
+        return List.of(snapshot(), jdbc.queryForList("select * from study.study_records order by id"));
+    }
+
+    private String deletionToken(long id, MockHttpSession session) throws Exception {
+        flushChanges();
+        var result = mvc.perform(get(PATH + "/" + id).session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("action=\"" + deletePath(id) + "\"")))
+                .andExpect(content().string(containsString("data-target=\"資格A（ID " + id + "・試験予定日 未設定）\"")))
+                .andExpect(content().string(not(containsString("name=\"confirmation\""))))
+                .andReturn();
+        String token = (String) result.getModelAndView().getModel().get("deleteToken");
+        assertNotNull(token);
+        assertTrue(result.getResponse().getContentAsString(StandardCharsets.UTF_8)
+                .contains("data-confirmation=\"" + token + "\""));
+        return token;
+    }
+
+    @Test
+    void confirmedDeleteOnlyRemovesRequestedCertification() throws Exception {
+        long id = register(fields());
+        long other = register(fields());
+        var before = allRows();
+        var session = new MockHttpSession();
+        String token = deletionToken(id, session);
+        assertEquals(before, allRows());
+        mvc.perform(post(deletePath(id)).session(session).param("confirmation", token).with(csrf()))
+                .andExpect(redirectedUrl(PATH)).andExpect(flash().attribute("success", "資格を削除しました"));
+        var after = allRows();
+        assertEquals(before.getFirst().stream().filter(c -> !c.get("id").equals(id)).toList(), after.getFirst());
+        assertTrue(after.getFirst().stream().anyMatch(c -> c.get("id").equals(other)));
+        assertEquals(before.getLast(), after.getLast());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void refusesEvenConfirmedDeleteUntilLastRecordIsRemoved(int count) throws Exception {
+        long id = register(fields());
+        register(fields());
+        var session = new MockHttpSession();
+        // 詳細表示後に記録が追加された場合も削除処理内で再判定する。
+        String token = deletionToken(id, session);
+        jdbc.update("""
+                insert into study.study_records(certification_id,study_date,duration_minutes,memo,category,created_at,updated_at)
+                select ?,date '2024-01-01',30,'記録','TEXTBOOK',now(),now() from generate_series(1,?)
+                """, id, count);
+        for (int remaining = count; remaining > 0; remaining--) {
+            var before = allRows();
+            mvc.perform(post(deletePath(id)).session(session).param("confirmation", token).with(csrf()))
+                    .andExpect(redirectedUrl(PATH + "/" + id))
+                    .andExpect(flash().attribute("notice", "学習記録があるため削除できません"));
+            assertEquals(before, allRows());
+            var listing = mvc.perform(get("/study-records").session(session).param("certificationId", "" + id))
+                    .andReturn().getModelAndView();
+            var tokens = (Map<?, ?>) listing.getModel().get("deleteTokens");
+            assertEquals(remaining, tokens.size());
+            var record = tokens.entrySet().iterator().next();
+            mvc.perform(post("/study-records/" + record.getKey() + "/delete").session(session)
+                            .param("confirmation", record.getValue().toString()).with(csrf()))
+                    .andExpect(flash().attribute("success", "学習記録を削除しました"));
+            token = deletionToken(id, session);
+        }
+        var before = allRows();
+        mvc.perform(post(deletePath(id)).session(session).with(csrf()))
+                .andExpect(flash().attribute("notice", "削除の確認が必要です"));
+        assertEquals(before, allRows());
+        mvc.perform(post(deletePath(id)).session(session).param("confirmation", token).with(csrf()))
+                .andExpect(redirectedUrl(PATH)).andExpect(flash().attribute("success", "資格を削除しました"));
+        assertEquals(before.getFirst().size() - 1, allRows().getFirst().size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "empty", "wrong", "multiple", "differentId", "differentSession"})
+    void requiresSingleMatchingConfirmation(String mode) throws Exception {
+        long id = register(fields());
+        long other = register(fields());
+        var session = new MockHttpSession();
+        String token = deletionToken(id, session);
+        long target = mode.equals("differentId") ? other : id;
+        var request = post(deletePath(target));
+        switch (mode) {
+            case "empty" -> request.param("confirmation", "");
+            case "wrong" -> request.param("confirmation", "true");
+            case "multiple" -> request.param("confirmation", token, token);
+            case "differentId", "differentSession" -> request.param("confirmation", token);
+        }
+        var before = allRows();
+        mvc.perform(request.with(csrf()).session(mode.equals("differentSession") ? new MockHttpSession() : session))
+                .andExpect(redirectedUrl(PATH + "/" + target))
+                .andExpect(flash().attribute("notice", "削除の確認が必要です"));
+        assertEquals(before, allRows());
+    }
+
+    @Test
+    void confirmationCannotReplaceCsrfOrBeUsedWithGet() throws Exception {
+        long id = register(fields());
+        var session = new MockHttpSession();
+        String token = deletionToken(id, session);
+        var before = allRows();
+        mvc.perform(get(deletePath(id)).session(session)).andExpect(status().isMethodNotAllowed());
+        assertEquals(before, allRows());
+        mvc.perform(post(deletePath(id)).session(session).param("confirmation", token))
+                .andExpect(status().isForbidden());
+        assertEquals(before, allRows());
+        mvc.perform(post(deletePath(id)).session(session).param("confirmation", token).with(csrf().useInvalidToken()))
+                .andExpect(status().isForbidden());
+        assertEquals(before, allRows());
+        mvc.perform(post(deletePath(id)).session(session).param("confirmation", token).with(csrf()))
+                .andExpect(flash().attribute("success", "資格を削除しました"));
+    }
+
+    @Test
+    void rejectsStaleAndConsumedConfirmation() throws Exception {
+        long id = register(fields());
+        long other = register(fields());
+        var session = new MockHttpSession();
+        String old = deletionToken(id, session);
+        var changed = fields();
+        changed.set("targetMinutes", "42");
+        update(id, changed);
+        String fresh = deletionToken(id, session);
+        var before = allRows();
+        for (var entry : List.of(Map.entry(id, old), Map.entry(other, fresh), Map.entry(id, fresh))) {
+            mvc.perform(post(deletePath(entry.getKey())).session(session)
+                            .param("confirmation", entry.getValue()).with(csrf()))
+                    .andExpect(flash().attribute("notice", "削除の確認が必要です"));
+            assertEquals(before, allRows());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "-1", "0", "9223372036854775807", "9223372036854775808"})
+    void missingDeletionTargetNotifiesList(String id) throws Exception {
+        register(fields());
+        var before = allRows();
+        mvc.perform(post(PATH + "/" + id + "/delete").with(csrf()))
+                .andExpect(redirectedUrl(PATH)).andExpect(flash().attribute("notice", "資格が見つかりません"));
+        assertEquals(before, allRows());
     }
 }

@@ -2,13 +2,13 @@
 
 // 確認できない環境ではボタンを無効のままにする。
 if (typeof window.confirm === "function") {
-    for (const form of document.querySelectorAll(".delete-record")) {
+    for (const form of document.querySelectorAll(".delete-confirmation")) {
         const button = form.querySelector("button");
-        const { target, confirmation } = form.dataset;
-        if (!target || !confirmation) continue;
+        const { target, confirmation, question } = form.dataset;
+        if (!target || !confirmation || !question) continue;
 
         button.addEventListener("click", () => {
-            if (window.confirm(target + "\nこの学習記録を削除しますか？") !== true) return;
+            if (window.confirm(target + "\n" + question) !== true) return;
 
             const field = document.createElement("input");
             field.type = "hidden";

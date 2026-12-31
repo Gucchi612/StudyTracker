@@ -1,15 +1,17 @@
 package com.studytracker.dto;
 
+import java.time.Instant;
+
 import com.studytracker.entity.Certification;
 import com.studytracker.entity.LearningStatus;
 
 public record CertificationView(long id, String name, String examDate, String targetTime,
-                                LearningStatus status, String result) {
+                                LearningStatus status, String result, Instant updatedAt) {
     public static CertificationView from(Certification entity) {
         var date = entity.getExamDate();
         return new CertificationView(entity.getId(), entity.getName(),
                 date == null ? "未設定" : date.toString().replace("+", "").replace('-', '/'),
-                formatMinutes(entity.getTargetMinutes()), entity.getStatus(), entity.getResult().getLabel());
+                formatMinutes(entity.getTargetMinutes()), entity.getStatus(), entity.getResult().getLabel(), entity.getUpdatedAt());
     }
 
     public String label() {

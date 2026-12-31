@@ -25,10 +25,10 @@ public class StudyRecordController {
     private final StudyRecordService records;
     private final CertificationService certifications;
     private final Validator validator;
-    private final StudyRecordDeleteConfirmations confirmations;
+    private final DeleteConfirmations confirmations;
 
     public StudyRecordController(StudyRecordService records, CertificationService certifications,
-                                 Validator validator, StudyRecordDeleteConfirmations confirmations) {
+                                 Validator validator, DeleteConfirmations confirmations) {
         this.records = records;
         this.certifications = certifications;
         this.validator = validator;
@@ -50,7 +50,8 @@ public class StudyRecordController {
         model.addAttribute("filterId", id);
         var result = records.list(id, Math.max(1, page));
         var tokens = new HashMap<Long, String>();
-        result.forEach(item -> tokens.put(item.id(), confirmations.issue(item.id(), item.updatedAt())));
+        result.forEach(item -> tokens.put(item.id(), confirmations.issue(
+                DeleteConfirmations.Kind.STUDY_RECORD, item.id(), item.updatedAt())));
         model.addAttribute("deleteTokens", tokens);
         model.addAttribute("records", result);
         return "study-records/list";
@@ -187,8 +188,8 @@ public class StudyRecordController {
         if (key == null) {
             return recordMissing(params, redirect);
         }
-        var values = params.getOrDefault("confirmation", List.of());
-        Instant confirmedAt = values.size() == 1 ? confirmations.consume(key, values.getFirst()) : null;
+        Instant confirmedAt = confirmations.consume(DeleteConfirmations.Kind.STUDY_RECORD,
+                key, params.get("confirmation"));
         switch (records.delete(key, confirmedAt)) {
             case MISSING -> { return recordMissing(params, redirect); }
             case UNCONFIRMED -> redirect.addFlashAttribute("notice", "削除の確認が必要です");

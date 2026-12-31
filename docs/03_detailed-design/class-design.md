@@ -18,3 +18,6 @@ StudyRecordController が画面入力・遷移を担当。StudyRecordForm は5�
 
 ## 反復4（F-008・009）
 StudyRecordController は登録と編集の入力検証・画面を共用し、一覧復帰用の filterId・page を所属から分離する。StudyRecordService は保存済みの所属と編集値を取得し、更新・削除時は StudyRecordRepository で対象をロックして再確認する。StudyRecord は4項目だけ変更可能。StudyRecordDeleteConfirmations はセッションごとに削除確認値と対象ID・更新日時を最大200件保持する。
+
+## 反復5（F-005）
+DeleteConfirmations は反復4のセッション管理を共通化し、資格と記録を種別・ID・更新日時で区別する。CertificationController は確認値と遷移を扱い、CertificationService は資格のロック取得、StudyRecordRepository による子の存在確認、削除と外部キー違反の変換を担当する。

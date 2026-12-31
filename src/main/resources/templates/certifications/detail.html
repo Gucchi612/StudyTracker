@@ -10,6 +10,7 @@
     <a class="btn btn-primary" th:href="@{/certifications/{id}/edit(id=${item.id})}">資格を編集</a>
   </div>
   <p class="alert alert-success" role="status" th:if="${success}" th:text="${success}"></p>
+  <p class="alert alert-warning" role="alert" th:if="${notice}" th:text="${notice}"></p>
   <article class="panel padded">
     <h2 class="identity"><strong th:text="${item.name}"></strong><small th:text="|（ID ${item.id}・試験予定日 ${item.examDate}）|"></small></h2>
     <dl>
@@ -22,6 +23,13 @@
       <a class="btn btn-primary" th:href="@{/study-records/new(certificationId=${item.id},from='detail')}">学習記録を登録</a>
     </div>
   </article>
+  <form class="delete-confirmation d-flex justify-content-end mt-4" method="post"
+        th:action="@{/certifications/{id}/delete(id=${item.id})}"
+        data-question="この資格を削除しますか？"
+        th:attr="data-confirmation=${deleteToken},data-target=${item.label()}">
+    <button type="button" class="btn btn-outline-danger" disabled>資格を削除</button>
+  </form>
 </main>
+<script th:src="@{/delete-confirmation.js}" defer></script>
 </body>
 </html>

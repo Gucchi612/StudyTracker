@@ -1,5 +1,6 @@
 package com.studytracker.controller;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +23,10 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class CertificationController {
     private final CertificationService service;
     private final Validator validator;
+    private final DeleteConfirmations confirmations;
 
-    public CertificationController(CertificationService service, Validator validator) {
+    public CertificationController(CertificationService service, Validator validator, DeleteConfirmations confirmations) {
+        this.confirmations = confirmations;
         this.service = service;
         this.validator = validator;
     }
@@ -130,7 +133,36 @@ public class CertificationController {
             return missing(redirect);
         }
         model.addAttribute("item", item.get());
+        model.addAttribute("deleteToken", confirmations.issue(
+                DeleteConfirmations.Kind.CERTIFICATION, key, item.get().updatedAt()));
         return "certifications/detail";
+    }
+
+    @PostMapping("/certifications/{id}/delete")
+    String delete(@PathVariable String id, @RequestParam MultiValueMap<String, String> params,
+                  RedirectAttributes redirect) {
+        Long key = parseId(id);
+        if (key == null) {
+            return missing(redirect);
+        }
+        Instant confirmedAt = confirmations.consume(DeleteConfirmations.Kind.CERTIFICATION,
+                key, params.get("confirmation"));
+        CertificationService.Deletion result;
+        try {
+            result = service.delete(key, confirmedAt);
+        } catch (CertificationService.ReferencedCertificationException ex) {
+            result = CertificationService.Deletion.HAS_RECORDS;
+        }
+        switch (result) {
+            case DELETED -> {
+                redirect.addFlashAttribute("success", "資格を削除しました");
+                return "redirect:/certifications";
+            }
+            case MISSING -> { return missing(redirect); }
+            case HAS_RECORDS -> redirect.addFlashAttribute("notice", "学習記録があるため削除できません");
+            case UNCONFIRMED -> redirect.addFlashAttribute("notice", "削除の確認が必要です");
+        }
+        return "redirect:/certifications/" + key;
     }
 
     private Long parseId(String id) {

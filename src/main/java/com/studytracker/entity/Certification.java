@@ -73,6 +73,7 @@ public class Certification {
         this.result = result;
     }
 
+    public Instant getUpdatedAt() { return updatedAt; }
     public Long getId() { return id; }
     public String getName() { return name; }
     public LocalDate getExamDate() { return examDate; }
