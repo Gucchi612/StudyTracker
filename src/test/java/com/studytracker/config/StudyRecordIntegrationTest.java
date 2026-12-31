@@ -119,6 +119,10 @@ class StudyRecordIntegrationTest {
         assertEquals(resultRows.getLast().get("id"), page.getContent().getFirst().id());
         assertEquals(resultRows.getFirst().get("id"), page.getContent().getLast().id());
         assertEquals("13時間20分", page.getContent().getFirst().duration());
+        mvc.perform(get("/certifications/{id}", id)).andExpect(status().isOk())
+                .andExpect(content().string(containsString("累計<strong>26時間40分")));
+        mvc.perform(get("/dashboard")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("累計<strong>26時間40分")));
     }
 
     @ParameterizedTest

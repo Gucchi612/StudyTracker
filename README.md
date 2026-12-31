@@ -2,7 +2,7 @@
 
 ## 起動と停止（macOS）
 
-リポジトリ直下で実行する。Docker Desktop、Compose v2（`--wait`対応）、Java 21、Git、Bash、OpenSSL、curlを使用する。JARの手順にはPython 3も必要。初回はイメージとMaven依存の取得にネット接続が必要。
+リポジトリ直下で実行する。Docker Desktop、Compose v2（`--wait`対応）、Java 21、Git、Bash、OpenSSL、curlを使用する。JARと復元照合にはPython 3も必要。初回はイメージとMaven依存の取得にネット接続が必要。
 
 ### 初回環境構築
 
@@ -150,7 +150,7 @@ curl -i -X POST http://127.0.0.1:8080/vendor/bootstrap/bootstrap.min.css
 
 ## 開発DBの手動退避と隔離復元（TBD-017）
 
-**以下はSTEP 9承認後の検証用手順。実機検証は未実施。** 開発DBの業務スキーマ `study` 全体が対象。テストDB、他スキーマ、クラスタのロール定義・パスワード・DB単位の設定は対象外。既存DBへの復元には使用しない。元の環境へ戻す作業は影響確認、事前退避と別途承認が必要。
+**STEP 9でPostgreSQL 17.12の専用隔離環境への復元を確認済み。** 開発DBの業務スキーマ `study` 全体が対象。テストDB、他スキーマ、クラスタのロール定義・パスワード・DB単位の設定は対象外。既存DBへの復元には使用しない。元の環境へ戻す作業は影響確認、事前退避と別途承認が必要。
 
 ### 1. 退避元の確認
 
@@ -258,7 +258,7 @@ printf '退避先 %s\n' "$backup_dir"
 
 ### 4. 隔離先の準備と復元
 
-直前の退避から同じ専用シェルで続ける。自分で作成し保護してきた退避だけを使用する。既存のComposeサービスには復元しない。退避元と同じローカルイメージIDを用い、専用の一時コンテナ・専用DB・外部通信なし・ポート公開なし・データはtmpfsとする。Docker Desktopの空きメモリを確認する。tmpfsは停止で消えるため、必要な確認を停止前に完了する。
+直前の退避から同じ専用シェルで続ける。照合時はPostgreSQL 17が3件の列挙値CHECKで型変換の位置を変更する場合がある。後述のPythonで許容する2表記以外は中止する。自分で作成し保護してきた退避だけを使用する。既存のComposeサービスには復元しない。退避元と同じローカルイメージIDを用い、専用の一時コンテナ・専用DB・外部通信なし・ポート公開なし・データはtmpfsとする。Docker Desktopの空きメモリを確認する。tmpfsは停止で消えるため、必要な確認を停止前に完了する。
 
 ```bash
 (cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
@@ -321,7 +321,38 @@ target_sql </dev/null -c 'REVOKE CREATE ON DATABASE studytracker_restore_check F
 
 ```bash
 study_manifest target_sql > "$backup_dir/restored"
-cmp -s "$backup_dir/before" "$backup_dir/restored"
+# PostgreSQL 17が再生成する列挙型CHECKの2表記だけを許容する。
+python3 - "$backup_dir" <<'PYTHON'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+expected = {
+    'ck_certifications_result': ('result', 'NOT_TAKEN PASSED FAILED'),
+    'ck_certifications_status': ('status', 'NOT_STARTED IN_PROGRESS COMPLETED'),
+    'ck_study_records_category': ('category', 'TEXTBOOK VIDEO_COURSE PRACTICE MOCK_EXAM HANDS_ON OTHER')
+}
+def checked(name):
+    rows = (root / name).read_text().splitlines()
+    seen = set()
+    for i, row in enumerate(rows):
+        key = row.partition('|')[0]
+        if key not in expected:
+            continue
+        column, values = expected[key]
+        terms = ["'" + value + "'::character varying" for value in values.split()]
+        prefix = f"{key}|t|CHECK ((({column})::text = ANY ("
+        array = "(ARRAY[" + ", ".join(terms) + "])::text[]"
+        elements = "ARRAY[" + ", ".join("(" + t + ")::text" for t in terms) + "]"
+        if key in seen or row not in (prefix + array + ")))", prefix + elements + ")))"):
+            raise SystemExit("列挙制約不一致")
+        seen.add(key)
+        rows[i] = key
+    if seen != expected.keys():
+        raise SystemExit("列挙制約不足")
+    return rows
+if checked("before") != checked("restored"):
+    raise SystemExit("復元照合不一致")
+PYTHON
 grep -qx 'orphans|0' "$backup_dir/restored"
 target_sql <<'SQL'
 SELECT version, checksum, success FROM study.flyway_schema_history ORDER BY installed_rank;
@@ -338,7 +369,7 @@ SELECT has_schema_privilege('studytracker_app','study','USAGE'),
 SQL
 ```
 
-- `cmp` の終了コード0、孤児0件、V1・V2の成功とchecksum一致、主キー・CHECK・NOT NULL・IDENTITY・外部キーのON DELETE RESTRICT、IDX-003・004とFlyway索引を照合する。未検証の制約がないことも確認する。
+- 照合用Pythonの終了コード0（列挙値CHECKの配列全体・各要素への型変換は定義を固定して照合し、それ以外は全行一致）、孤児0件、V1・V2の成功とchecksum一致、主キー・CHECK・NOT NULL・IDENTITY・外部キーのON DELETE RESTRICT、IDX-003・004とFlyway索引を照合する。未検証の制約がないことも確認する。
 - 業務表・履歴・シーケンス・スキーマの所有者は移行ロール。通常ロールの表権限は業務2表のSELECT・INSERT・UPDATE・DELETEだけ。履歴への権限なし。最後の照会は `t|f|f`。DB管理者名・DB名とログイン可否は意図した差分。
 - `before` と `restored` の一致で全列・履歴・採番状態、資格ID別および全体の累計・週・月を確認。集計は退避時の固定JST日付、最終行は全体。次の試験は一致確認後の隔離先限定。元のDBでは採番を試さない。
 

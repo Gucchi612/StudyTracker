@@ -102,6 +102,48 @@ class ProgressIntegrationTest {
     }
 
     @Test
+    void sundayAndMonthEndUseIndependentRanges() {
+        long id = owner();
+        add(id, "2024-02-29", 10);
+        add(id, "2024-03-01", 20);
+        add(id, "2024-03-31", 30);
+        var sunday = at("2024-03-31T14:59:59Z");
+        var monday = at("2024-03-31T15:00:00Z");
+        check(sunday, id, 60, 30, 50);
+        check(monday, id, 60, 0, 0);
+        add(id, "2024-03-24", 10);
+        add(id, "2024-03-25", 20);
+        check(sunday, id, 90, 50, 80);
+        check(monday, id, 90, 0, 0);
+    }
+
+    @Test
+    void sameNameMixedResultsRemainSeparateWhenOneIsEmpty() {
+        long a = owner("COMPLETED", "PASSED");
+        long b = owner("IN_PROGRESS", "FAILED");
+        var reader = at("2024-03-06T00:00:00Z");
+        add(a, "2024-03-06", 30);
+        assertEquals(new StudyTotals(30, 30, 30), reader.detail(a).orElseThrow().totals());
+        assertEquals(StudyTotals.ZERO, reader.detail(b).orElseThrow().totals());
+        assertEquals(new StudyTotals(30, 30, 30), reader.dashboard().totals());
+        add(b, "2024-03-06", 20);
+        assertEquals(new StudyTotals(20, 20, 20), reader.detail(b).orElseThrow().totals());
+        assertEquals(new StudyTotals(50, 50, 50), reader.overallTotals());
+        assertEquals(reader.overallTotals(), reader.dashboard().totals());
+    }
+
+    @Test
+    void getCannotDeleteStudyRecord() throws Exception {
+        long id = owner();
+        long other = owner();
+        add(id, "2024-03-06", 60);
+        long key = jdbc.queryForObject("select id from study.study_records where certification_id=?", Long.class, id);
+        var before = snapshot(id, other);
+        mvc.perform(get("/study-records/{id}/delete", key)).andExpect(status().isMethodNotAllowed());
+        assertEquals(before, snapshot(id, other));
+    }
+
+    @Test
     void sameNameSameDayAllStatesAndResults() {
         var reader = at("2024-02-29T14:59:59Z");
         for (var state : LearningStatus.values()) {
