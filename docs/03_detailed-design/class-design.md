@@ -12,3 +12,6 @@ DatabaseConfigが環境別許可リストと接続順序を管理し、CheckedDa
 
 ## 反復2（F-004・SCR-005）
 CertificationController は登録・編集の5項目の取込み、検証、フォーム表示を共通化する。IDはURLだけから取得。CertificationService は保存値を編集用CertificationFormに変換し、更新時は対象を再取得する。Certification は業務5列だけを変更し、ID・監査列を入力対象にしない。
+
+## 反復3（F-006・007）
+StudyRecordController が画面入力・遷移を担当。StudyRecordForm は5項目を受け、改行をLFに統一してMI-006〜010を検証。StudyCategory はDB第12章の6種を文字列で保持する。StudyRecordService はJST日付・登録先確認、保存、ページ補正、StudyRecordViewへの変換を担当。StudyRecordRepository は資格を含めてページ取得する。StudyRecord から Certification への単方向ManyToOneとし、所属は更新不可、削除伝播なし。

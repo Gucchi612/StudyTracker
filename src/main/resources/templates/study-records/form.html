@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{common :: head('学習記録登録')}"></head>
+<body>
+<header th:replace="~{common :: header}"></header>
+<main class="wrap narrow">
+  <h1>学習記録登録</h1>
+  <section class="panel padded" th:if="${options.isEmpty()}">
+    <p>資格がありません。先に資格を登録してください。</p>
+    <a class="btn btn-primary" th:href="@{/certifications/new}">資格を登録</a>
+  </section>
+  <p th:unless="${issues.isEmpty()}" class="alert alert-danger" role="alert">入力内容に誤りがあります。各項目のメッセージをご確認ください。</p>
+  <form class="panel padded" th:unless="${options.isEmpty()}" method="post" th:action="@{/study-records}" novalidate>
+    <input type="hidden" name="from" th:value="${from}">
+    <input type="hidden" name="originId" th:value="${originId}">
+    <input type="hidden" name="page" th:value="${page}">
+    <div class="field">
+      <label for="certificationId">対象資格 <span class="required">必須</span></label>
+      <select class="form-select" id="certificationId" name="certificationId" required aria-describedby="target-info"
+              th:classappend="${issues.containsKey('certificationId')} ? 'is-invalid'">
+        <option value="">資格を選択してください</option>
+        <option th:each="item : ${options}" th:value="${item.id}" th:text="${item.label()}"
+                th:selected="${#strings.toString(item.id) == form.certificationId}"></option>
+      </select>
+      <div id="target-info" class="invalid-feedback" th:text="${issues['certificationId']}"></div>
+    </div>
+    <div class="field">
+      <label for="studyDate">学習日 <span class="required">必須</span></label>
+      <input class="form-control" type="date" id="studyDate" name="studyDate" required aria-describedby="date-info"
+             th:value="${form.studyDate}" th:classappend="${issues.containsKey('studyDate')} ? 'is-invalid'">
+      <div id="date-info" class="invalid-feedback" th:text="${issues['studyDate']}"></div>
+    </div>
+    <div class="field">
+      <label for="durationMinutes">学習時間（分） <span class="required">必須</span></label>
+      <input class="form-control" type="text" inputmode="numeric" id="durationMinutes" name="durationMinutes" required
+             aria-describedby="minutes-info minutes-hint" th:value="${form.durationMinutes}"
+             th:classappend="${issues.containsKey('durationMinutes')} ? 'is-invalid'">
+      <div id="minutes-info" class="invalid-feedback" th:text="${issues['durationMinutes']}"></div>
+      <div id="minutes-hint" class="form-text">1〜1,440分の整数で入力してください</div>
+    </div>
+    <div class="field">
+      <label for="memo">学習内容（メモ） <small>任意</small></label>
+      <textarea class="form-control" id="memo" name="memo" rows="4" aria-describedby="memo-info memo-hint"
+                th:classappend="${issues.containsKey('memo')} ? 'is-invalid'" th:text="${form.memo}"></textarea>
+      <div id="memo-info" class="invalid-feedback" th:text="${issues['memo']}"></div>
+      <div id="memo-hint" class="form-text">1,000文字以内</div>
+    </div>
+    <div class="field">
+      <label for="category">学習方法 <span class="required">必須</span></label>
+      <select class="form-select" id="category" name="category" required aria-describedby="category-info"
+              th:classappend="${issues.containsKey('category')} ? 'is-invalid'">
+        <option value="">学習方法を選択してください</option>
+        <option th:each="choice : ${categories}" th:value="${choice.name()}" th:text="${choice.label}"
+                th:selected="${choice.name() == form.category}"></option>
+      </select>
+      <div id="category-info" class="invalid-feedback" th:text="${issues['category']}"></div>
+    </div>
+    <div class="actions">
+      <a class="btn btn-light" th:if="${from == 'detail'}" th:href="@{/certifications/{id}(id=${originId})}">キャンセル</a>
+      <a class="btn btn-light" th:unless="${from == 'detail'}"
+         th:href="${originId == null} ? @{/study-records(page=${page})} : @{/study-records(certificationId=${originId},page=${page})}">キャンセル</a>
+      <button type="submit" class="btn btn-primary">登録する</button>
+    </div>
+  </form>
+</main>
+</body>
+</html>

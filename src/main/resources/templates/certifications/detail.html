@@ -17,6 +17,10 @@
       <dt>学習ステータス</dt><dd><span th:replace="~{common :: status(${item.status})}"></span></dd>
       <dt>試験結果</dt><dd th:text="${item.result}"></dd>
     </dl>
+    <div class="actions flex-wrap gap-2">
+      <a class="btn btn-light" th:href="@{/study-records(certificationId=${item.id})}">学習記録一覧</a>
+      <a class="btn btn-primary" th:href="@{/study-records/new(certificationId=${item.id},from='detail')}">学習記録を登録</a>
+    </div>
   </article>
 </main>
 </body>

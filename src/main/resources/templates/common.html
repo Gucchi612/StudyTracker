@@ -16,7 +16,8 @@
         <path d="M7 10q6-1 11 3 5-4 11-3v15q-6-1-11 3-5-4-11-3zM18 13v15" stroke="white" stroke-width="2" stroke-linejoin="round"/>
       </svg>StudyTracker
     </a>
-    <a class="nav-item" th:href="@{/certifications}">資格一覧</a>
+    <a class="nav-item" th:classappend="${records == null and categories == null} ? 'current'" th:href="@{/certifications}">資格一覧</a>
+    <a class="nav-item" th:classappend="${records != null or categories != null} ? 'current'" th:href="@{/study-records}">学習記録一覧</a>
   </nav>
 </header>
 <span th:fragment="status(value)" class="status" th:classappend="${value.name()}" th:text="${value.label}"></span>

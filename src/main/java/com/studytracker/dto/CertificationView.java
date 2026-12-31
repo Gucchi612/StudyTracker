@@ -12,6 +12,10 @@ public record CertificationView(long id, String name, String examDate, String ta
                 formatMinutes(entity.getTargetMinutes()), entity.getStatus(), entity.getResult().getLabel());
     }
 
+    public String label() {
+        return name + "（ID " + id + "・試験予定日 " + examDate + "）";
+    }
+
     static String formatMinutes(int minutes) {
         if (minutes < 60) {
             return minutes + "分";
