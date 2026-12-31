@@ -1,6 +1,7 @@
 package com.studytracker.repository;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import com.studytracker.dto.StudyTotals;
@@ -14,12 +15,19 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface StudyRecordRepository extends JpaRepository<StudyRecord, Long> {
-    String TOTALS = """
-            select coalesce(sum(duration_minutes), 0),
+    String SUMS = """
+            coalesce(sum(duration_minutes), 0),
                    coalesce(sum(duration_minutes) filter (where study_date between :monday and :sunday), 0),
                    coalesce(sum(duration_minutes) filter (where study_date between :firstDay and :lastDay), 0)
             from study.study_records
             """;
+
+    String TOTALS = "select " + SUMS;
+
+    record GroupedTotals(long certificationId, long total, long week, long month) {}
+
+    @Query(value = "select certification_id, " + SUMS + " group by certification_id", nativeQuery = true)
+    List<GroupedTotals> totalsByCertification(LocalDate monday, LocalDate sunday, LocalDate firstDay, LocalDate lastDay);
 
     @Query(value = TOTALS + " where certification_id = :id", nativeQuery = true)
     StudyTotals totalsFor(long id, LocalDate monday, LocalDate sunday, LocalDate firstDay, LocalDate lastDay);

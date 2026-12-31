@@ -80,7 +80,7 @@ class CertificationIntegrationTest {
 
     @Test
     void topAndNewForm() throws Exception {
-        mvc.perform(get("/")).andExpect(redirectedUrl(PATH));
+        mvc.perform(get("/")).andExpect(redirectedUrl("/dashboard"));
         mvc.perform(get(PATH + "/new")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("name=\"_csrf\"")))
                 .andExpect(content().string(matchesPattern("(?s).*<option value=\"NOT_STARTED\"\\s+selected=\"selected\">未着手</option>.*")))

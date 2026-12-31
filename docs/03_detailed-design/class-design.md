@@ -24,3 +24,6 @@ DeleteConfirmations は反復4のセッション管理を共通化し、資格�
 
 ## 反復6（F-002・003・010・011）
 CertificationService は Clock からJSTの基準日を決め、期間・達成率・試験表示を計算する。StudyRecordRepository は資格別または全体の3合計を StudyTotals（long 分）で返す。詳細用 Detail は既存の資格表示と集計結果をまとめる。一覧は既存の資格照会のみとする。
+
+## 反復7（F-012、F-002・010の経路確定）
+CertificationController がトップとSCR-001を担当。CertificationService は既存の Detail 生成処理を共用し、Dashboard（全体の StudyTotals、ID順の Detail 一覧）を返す。StudyRecordRepository は既存SUM式を資格IDでGROUP BYし、明細を読み込まない。

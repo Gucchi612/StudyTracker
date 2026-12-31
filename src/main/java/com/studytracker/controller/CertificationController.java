@@ -33,7 +33,13 @@ public class CertificationController {
 
     @GetMapping("/")
     String home() {
-        return "redirect:/certifications";
+        return "redirect:/dashboard";
+    }
+
+    @GetMapping("/dashboard")
+    String dashboard(Model model) {
+        model.addAttribute("dashboard", service.dashboard());
+        return "dashboard";
     }
 
     @GetMapping("/certifications")

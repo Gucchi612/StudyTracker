@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -106,25 +107,55 @@ public class CertificationService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Detail> detail(long id) {
         LocalDate today = LocalDate.now(clock);
-        return repository.findById(id).map(item -> {
-            StudyTotals totals = totals(id, today);
-            return new Detail(CertificationView.from(item), totals,
-                    percentage(totals.total(), item.getTargetMinutes()),
-                    examInfo(item.getResult(), item.getExamDate(), today), item.getResult() == ExamResult.NOT_TAKEN);
-        });
+        return repository.findById(id).map(item -> detailOf(item, totals(id, today), today));
+    }
+
+    private Detail detailOf(Certification item, StudyTotals totals, LocalDate today) {
+        return new Detail(CertificationView.from(item), totals,
+                percentage(totals.total(), item.getTargetMinutes()),
+                examInfo(item.getResult(), item.getExamDate(), today), item.getResult() == ExamResult.NOT_TAKEN);
+    }
+
+    public record Dashboard(StudyTotals totals, List<Detail> items) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Dashboard dashboard() {
+        LocalDate today = LocalDate.now(clock);
+        var items = repository.findAll(Sort.by("id"));
+        if (items.isEmpty()) {
+            return new Dashboard(StudyTotals.ZERO, List.of());
+        }
+
+        var period = Periods.of(today);
+        var byId = new HashMap<Long, StudyTotals>();
+        for (var row : records.totalsByCertification(period.monday(), period.sunday(), period.first(), period.last())) {
+            byId.put(row.certificationId(), new StudyTotals(row.total(), row.week(), row.month()));
+        }
+        // 記録のない資格も残し、画面と同じ集計結果から全体値を求める。
+        var details = items.stream()
+                .map(item -> detailOf(item, byId.getOrDefault(item.getId(), StudyTotals.ZERO), today))
+                .toList();
+        var overall = details.stream().map(Detail::totals).reduce(StudyTotals.ZERO, StudyTotals::plus);
+        return new Dashboard(overall, details);
     }
 
     public StudyTotals overallTotals() {
         return totals(null, LocalDate.now(clock));
     }
 
+    private record Periods(LocalDate monday, LocalDate sunday, LocalDate first, LocalDate last) {
+        static Periods of(LocalDate today) {
+            LocalDate monday = today.with(DayOfWeek.MONDAY);
+            return new Periods(monday, monday.plusDays(6), today.withDayOfMonth(1),
+                    today.with(TemporalAdjusters.lastDayOfMonth()));
+        }
+    }
+
     private StudyTotals totals(Long id, LocalDate today) {
-        LocalDate monday = today.with(DayOfWeek.MONDAY);
-        LocalDate sunday = monday.plusDays(6);
-        LocalDate first = today.withDayOfMonth(1);
-        LocalDate last = today.with(TemporalAdjusters.lastDayOfMonth());
-        return id == null ? records.totalsForAll(monday, sunday, first, last)
-                : records.totalsFor(id, monday, sunday, first, last);
+        var period = Periods.of(today);
+        return id == null
+                ? records.totalsForAll(period.monday(), period.sunday(), period.first(), period.last())
+                : records.totalsFor(id, period.monday(), period.sunday(), period.first(), period.last());
     }
 
     static BigInteger percentage(long minutes, int target) {

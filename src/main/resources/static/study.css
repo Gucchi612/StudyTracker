@@ -77,14 +77,11 @@ label { display: block; font-weight: 600; margin-bottom: 7px; }
 .record-memo { white-space: pre-wrap; margin: 8px 0 0; line-height: 1.75; }
 @media (max-width: 760px) {
   header nav.wrap { flex-wrap: wrap; column-gap: 18px; }
-  .brand { margin-block: 12px; }
+  .brand { width: 100%; margin-block: 12px 0; }
   .nav-item { margin: 0; padding: 12px 0; }
   .record { grid-template-columns: 1fr auto; padding: 18px; gap: 12px; }
   .record-body { grid-column: 1 / -1; grid-row: 3; }
   .record > strong { grid-column: 2; grid-row: 1; }
-}
-@media (max-width: 460px) {
-  .brand { width: 100%; margin-bottom: 0; }
 }
 
 .record-actions { display: flex; gap: 8px; justify-content: end; grid-column: -3 / -1; }
@@ -109,4 +106,28 @@ label { display: block; font-weight: 600; margin-bottom: 7px; }
 .study-summary div:last-child strong { color: #07695f; }
 @media (max-width: 760px) {
   .study-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.overview { margin-bottom: 36px; background: #e8f7f2; border-color: #cbe8df; }
+.overview h2 { font-size: 17px; margin-bottom: 20px; }
+.overview-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); color: #25595b; font-size: 15px; }
+.overview-times div + div { border-left: 1px solid #b6d9d1; padding-left: clamp(12px, 4vw, 50px); }
+.overview-times strong { display: block; font-size: clamp(20px, 2.6vw, 30px); margin-top: 4px; }
+.overview-times strong, .achievement { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dashboard-row { grid-template-columns: minmax(0, 1fr) 28% 20%; }
+.achievement strong { color: var(--teal); font-size: 18px; }
+.achievement small { display: block; margin-top: 4px; }
+.exam-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.exam-info::after { content: ""; width: 9px; height: 9px; border: solid var(--teal); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+@media (max-width: 760px) {
+  .dashboard-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .dashboard-row .identity { padding-right: 0; }
+}
+@media (max-width: 540px) {
+  header nav.wrap { column-gap: 12px; }
+  .nav-item { font-size: 14px; }
+  .overview-times { grid-template-columns: 1fr; gap: 10px; }
+  .overview-times div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .overview-times div + div { border: 0; border-top: 1px solid #b6d9d1; padding: 8px 0 0; }
+  .overview-times strong { margin: 0; }
 }
