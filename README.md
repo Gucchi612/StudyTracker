@@ -1,25 +1,63 @@
 # 資格学習管理アプリ「StudyTracker」
 
-## 起動（macOS）
+## 起動と停止（macOS）
 
-リポジトリ直下で実行する。Docker Desktopを起動し、JDK 21を用意する。この端末では `.local/jdk/Contents/Home` をスクリプトが優先する。他の端末では `export JAVA_HOME="$(/usr/libexec/java_home -v 21)"` でシェル内だけ設定する。初回はMavenとイメージの取得にネット接続が必要。
+リポジトリ直下で実行する。Docker Desktop、Compose v2（`--wait`対応）、Java 21、Git、Bash、OpenSSL、curlを使用する。JARの手順にはPython 3も必要。初回はイメージとMaven依存の取得にネット接続が必要。
+
+### 初回環境構築
+
+1. Docker Desktopを起動し、下記でローカルのDockerエンジンとJDKを確認する。プロジェクト内JDKがなければインストール済みのJDK 21をこのシェルで選ぶ。Javaが21以外、Dockerがリモート、ポートが他プロジェクトで使用中の場合は開始しない。
+2. **新規環境のみ**、`.env` も既存のStudyTracker用Volumeもないと確認して `./scripts/init-env` を1回実行する。Git除外済みの `.env` を権限600で作成する。既存Volumeがあれば元の設定を使用し、紛失時は再生成せず復旧を依頼する。
+3. 通常起動の手順へ進む。空のデータ領域の初回のみ `docker/init.sql` が両DB、4ロール、スキーマを準備する。既存Volumeでは再実行されない。アプリ起動時は通常・移行の両接続を確認後、Flywayがその環境の未適用分を適用し、Hibernateがスキーマを検証する。適用済みV1・V2は変更しない。
 
 ```sh
-# 新規環境で .env と既存Volumeがない場合のみ実行
-./scripts/init-env
+docker context show
+docker version
+docker compose version
+docker volume ls --filter label=com.docker.compose.project=studytracker
+if [ -x .local/jdk/Contents/Home/bin/java ]; then
+  export JAVA_HOME="$PWD/.local/jdk/Contents/Home"
+else
+  export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+fi
+"$JAVA_HOME/bin/java" -version
+lsof -nP -iTCP:5432 -iTCP:8080 -sTCP:LISTEN
 ```
 
-既存環境では上の手順を省略する。.env（権限600）は自動生成した秘密を含む。再生成しても既存DBのパスワードは変わらない。紛失時は再初期化せず管理者に確認する。内容や展開済みのCompose設定を共有しない。
+### 通常起動・再起動
+
+既存環境では次の起動コマンドの前に `docker compose ps -a` と `docker volume inspect --format '{{.Name}}' studytracker_pgdata` で対象を確認する。既存データがあるはずなのにVolumeがない場合は起動せずDockerコンテキストとプロジェクト名を確認する。
 
 ```sh
-docker compose up -d --wait db
-docker compose ps
-./scripts/study test
-./scripts/study package
+docker compose config --quiet &&
+docker compose up -d --no-recreate --wait db &&
+docker compose ps &&
 ./scripts/study run
 ```
 
-testは `./mvnw test`、packageは `./mvnw package`（テスト含む）、runは `./mvnw spring-boot:run`。スクリプトが.envの対象環境の6項目だけを選択する。開発はdev、テストはtest。外部のSPRING_DATASOURCE_*、SPRING_FLYWAY_*等で上書きしない。ポート5432・8080が競合したら他プロジェクトを停止せず、接続許可リストを含め変更範囲を確認する。
+DBがhealthy、アプリのプロファイルが `dev`、起動完了ログが出たら [トップ](http://127.0.0.1:8080/) を開く。
+
+| 操作 | 手順 |
+|---|---|
+| アプリのみ再起動 | 起動端末でCtrl+C、終了を待って同じ起動コマンドを再実行 |
+| DB再起動 | 両環境のアプリとテストを終了し `docker compose stop db && docker compose up -d --no-recreate --wait db`。healthy後にアプリを起動 |
+| 通常停止 | アプリをCtrl+Cで終了後、他の利用がなければ `docker compose stop db`。停止確認は `docker compose ps -a` |
+
+Composeプロジェクトは `studytracker`。両DBが同じNamed Volume `studytracker_pgdata`（論理名 `pgdata`、コンテナ内 `/var/lib/postgresql/data`）に永続化される。停止中も保持される。Volume削除・初期化・一括整理は行わない。誤削除に備えた退避は別途必要。
+
+### DBの使い分け・自動テスト・JAR生成
+
+| コマンド | 内部処理 | プロファイルと接続先 | 通常 / 移行ロール |
+|---|---|---|---|
+| `./scripts/study run` | `./mvnw spring-boot:run` | dev / studytracker | studytracker_app / studytracker_migration |
+| `./scripts/study test` | `./mvnw test` | test / studytracker_test | studytracker_test_app / studytracker_test_migration |
+| `./scripts/study package` | `./mvnw package`（テスト含む） | test / studytracker_test | 同上 |
+
+DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-0.0.1-SNAPSHOT.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
+
+`scripts/study` はプロジェクト内JDKを優先し、`.env` から選択環境の通常・移行各3項目を読み込む。URLは `jdbc:postgresql://127.0.0.1:5432/<DB名>`。外部のSpring設定、Compose設定や同名環境変数で上書きしない。`.env` をシェルで実行しない。秘密を含む環境変数一覧、展開済みCompose設定、コンテナの全設定、トレースを表示・共有しない。
+
+JARの生成から起動までの例は[テスト用JARの起動](#jarの起動テスト用)を参照。
 
 ## 資格登録・一覧・詳細・編集（反復1〜2）
 
@@ -48,19 +86,32 @@ testは `./mvnw test`、packageは `./mvnw package`（テスト含む）、run�
 
 ## 資格削除（反復5）
 
-この端末では通常起動中のアプリを止め、リポジトリ直下で次を実行する。テスト用DBで手動確認中は自動テストを並行実行しない。
+### JARの起動（テスト用）
+
+通常起動中のアプリを止め、リポジトリ直下で次を実行する。プロジェクト内JDKがない場合は初回環境構築欄のJAVA_HOME設定を先に行う。テスト用DBで手動確認中は自動テストを並行実行しない。生成済みの同じJARを再起動する場合は `python3 -` 以降を実行する。開発用JARとして起動する場合のみ `profile = "test"` を `profile = "dev"` に変更する。削除の検証はtest限定。
 
 ```sh
-docker compose up -d --no-recreate --wait db
+docker compose up -d --no-recreate --wait db &&
 ./scripts/study package && python3 - <<'PYTHON'
 import os, pathlib
 env = {k: os.environ[k] for k in ('HOME','PATH','LANG','TMPDIR') if k in os.environ}
-env.update(line.split('=', 1) for line in pathlib.Path('.env').read_text().splitlines() if line.startswith('TEST_'))
-env['SPRING_PROFILES_ACTIVE'] = 'test'
+profile = "test"
+keys = {profile.upper() + '_' + k for k in ('URL','USER','PASSWORD','MIGRATION_URL','MIGRATION_USER','MIGRATION_PASSWORD')}
+for line in pathlib.Path('.env').read_text().splitlines():
+    key, _, value = line.partition('=')
+    if key in keys:
+        env[key] = value
+if profile not in ('dev', 'test') or not all(env.get(k) for k in keys):
+    raise SystemExit('環境設定の不足')
+env['SPRING_PROFILES_ACTIVE'] = profile
 java = '.local/jdk/Contents/Home/bin/java'
+if not os.access(java, os.X_OK):
+    java = os.path.join(os.environ['JAVA_HOME'], 'bin/java')
 os.execve(java, [java, '-jar', 'target/studytracker-0.0.1-SNAPSHOT.jar'], env)
 PYTHON
 ```
+
+### 資格削除の確認
 
 1. 起動ログのプロファイルが `test` であることを確認し、[資格一覧](http://127.0.0.1:8080/certifications)から検証用資格を新規登録する。以降はそのIDだけを操作する。
 2. 詳細の「資格を削除」で資格名・ID・試験予定日を確認する。取り消して再読込し、資格が残ることを確認する。
@@ -97,24 +148,252 @@ curl -I http://127.0.0.1:8080/vendor/bootstrap/bootstrap.min.css
 curl -i -X POST http://127.0.0.1:8080/vendor/bootstrap/bootstrap.min.css
 ```
 
-## DB管理
+## 開発DBの手動退避と隔離復元（TBD-017）
 
-PostgreSQL 17のNamed Volumeを利用する。初回のみdocker/init.sqlで管理者と別に環境・用途別の4ロールを準備する。アプリ起動時に両接続を照合しFlywayでstudyスキーマを移行後、Hibernateで検証する。適用済みSQLを編集せず、新規移行で業務表ごとに通常ロールへDMLを明示付与する。
+**以下はSTEP 9承認後の検証用手順。実機検証は未実施。** 開発DBの業務スキーマ `study` 全体が対象。テストDB、他スキーマ、クラスタのロール定義・パスワード・DB単位の設定は対象外。既存DBへの復元には使用しない。元の環境へ戻す作業は影響確認、事前退避と別途承認が必要。
 
-```sh
-for db in studytracker studytracker_test; do
-  docker compose exec -T db psql -U studytracker_admin -d "$db" \
-    -c 'SELECT current_database(), version, checksum, success FROM study.flyway_schema_history'
-done
-```
+### 1. 退避元の確認
 
-開発DBの手動退避はアプリ停止後、リポジトリ外の本人専用ディレクトリに保存する。
+アプリ、テスト、外部からの更新、マイグレーションを止め、DBだけを稼働させる。リポジトリ直下で `docker context show`、`docker compose ps` を確認。ローカルの studytracker / db がhealthyで、他の接続者がいない時間帯に実施する。専用の `/bin/bash` を開き、以下のブロックを同じシェルで順番に実行する。エラー・不一致時は中止。途中の行だけを再実行しない。
 
-```sh
+```bash
+set +x
+set -euo pipefail
 umask 077
-backup_dir=$(mktemp -d "$HOME/studytracker-backup.XXXXXXXX") &&
-docker compose exec -T db pg_dump -U studytracker_admin -d studytracker -Fc > "$backup_dir/dev.dump" &&
-docker compose exec -T db pg_restore -l < "$backup_dir/dev.dump"
+test -z "${DOCKER_HOST:-}"
+case "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" in
+  unix://*) ;; *) exit 1 ;;
+esac
+src=$(docker compose ps -q db)
+test -n "$src"
+test "$(docker inspect -f '{{.Config.Image}} {{.State.Health.Status}}' "$src")" = 'postgres:17 healthy'
+test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$src")" = studytracker_pgdata
+image=$(docker inspect -f '{{.Image}}' "$src")
+source_sql() {
+  docker exec -i -e PGOPTIONS=-cdefault_transaction_read_only=on "$src" psql -XqAtw -v ON_ERROR_STOP=1 -U studytracker_migration -d studytracker "$@"
+}
+identity="select current_database(),current_user,session_user,current_setting('server_version_num')::int/10000"
+test "$(source_sql </dev/null -c "$identity")" = 'studytracker|studytracker_migration|studytracker_migration|17'
+test "$(source_sql </dev/null -c "select count(*) from pg_tables where schemaname='study' and tableowner=current_user and tablename in ('certifications','study_records','flyway_schema_history')")" = 3
+test "$(source_sql </dev/null -c "select count(*) from study.flyway_schema_history where version in ('1','2') and success")" = 2
+test "$(source_sql </dev/null -c "select count(*) from study.flyway_schema_history where not success")" = 0
+test "$(source_sql </dev/null -c "select count(*) from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid()")" = 0
+source_sql </dev/null -c "select version,checksum,success from study.flyway_schema_history order by installed_rank"
+docker exec "$src" pg_dump --version
+docker exec "$src" pg_restore --version
 ```
 
-復元は退避元と復元先を照合し、同じロールがある隔離したPostgreSQLの空DBで `pg_restore --exit-on-error -d <隔離DB名> <退避ファイル>` を実行する。利用開始前にスキーマ、件数、親子関係、集計を照合する。既存DBへの上書きは別途承認と事前退避が必要。
+V1・V2が成功、失敗行なし、両ツールは17系であることを確認。コンテナ内のローカルソケットを使用し `-w` でパスワード入力を禁止。認証失敗時は方式を緩めず中止する。移行ロールにはCONNECT、スキーマUSAGE、業務表・履歴・シーケンスの読取と表ロックに必要な権限があり、対象の所有者として退避する。通常ロールへの追加付与や初期構築管理者の常用はしない。
+
+### 2. 照合基準の作成
+
+同一の基準日・タイムゾーン・順序で比較する。業務行は端末に表示せず全列（ID、外部キー、メモ、監査日時を含む）をJSON化し、件数とSHA-256を比較する。履歴は全列、制約・索引は定義、採番は最終値と使用済みフラグを含める。比較ファイルも機密扱いとする。
+
+```bash
+day=$(TZ=Asia/Tokyo date +%F)
+study_manifest() {
+  "$1" -v ref="$day" <<'SQL'
+SET TIME ZONE 'UTC';
+SET DateStyle = 'ISO, YMD';
+SELECT 'certifications',count(*),encode(sha256(convert_to(coalesce(json_agg(c ORDER BY id)::text,'[]'),'UTF8')),'hex')
+FROM study.certifications c;
+SELECT 'study_records',count(*),encode(sha256(convert_to(coalesce(json_agg(r ORDER BY id)::text,'[]'),'UTF8')),'hex')
+FROM study.study_records r;
+SELECT 'flyway',count(*),encode(sha256(convert_to(coalesce(json_agg(h ORDER BY installed_rank)::text,'[]'),'UTF8')),'hex')
+FROM study.flyway_schema_history h;
+SELECT 'schema',pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='study';
+SELECT relname,relkind,pg_get_userbyid(relowner) FROM pg_class
+WHERE relnamespace='study'::regnamespace ORDER BY relname;
+SELECT conname,convalidated,pg_get_constraintdef(oid) FROM pg_constraint
+WHERE connamespace='study'::regnamespace ORDER BY conname;
+SELECT indexname,indexdef FROM pg_indexes WHERE schemaname='study' ORDER BY indexname;
+SELECT 'qualification_seq',last_value,is_called FROM study.certifications_id_seq;
+SELECT 'record_seq',last_value,is_called FROM study.study_records_id_seq;
+SELECT 'orphans',count(*) FROM study.study_records r LEFT JOIN study.certifications c
+ON c.id=r.certification_id WHERE c.id IS NULL;
+WITH p AS (SELECT date_trunc('week', :'ref'::date::timestamp)::date AS mon,
+                  date_trunc('month', :'ref'::date::timestamp)::date AS first_day)
+SELECT c.id,coalesce(sum(duration_minutes),0),
+       coalesce(sum(duration_minutes) FILTER (WHERE study_date>=mon AND study_date<mon+7),0),
+       coalesce(sum(duration_minutes) FILTER (WHERE study_date>=first_day AND study_date<first_day+interval '1 month'),0)
+FROM study.certifications c CROSS JOIN p LEFT JOIN study.study_records r ON r.certification_id=c.id
+GROUP BY GROUPING SETS ((c.id),()) ORDER BY c.id NULLS LAST;
+SQL
+}
+```
+
+### 3. バックアップ取得
+
+保存先は暗号化されたローカル領域の本人専用ディレクトリ。以下はホーム直下が同期・共有・Git管理の対象外である場合の例。ディレクトリ700・ファイル600とし、Git除外パターンに依存せず作業ツリー外に保存する。カスタム形式自体には暗号化を期待しない。
+
+```bash
+backup_dir=$(mktemp -d "$HOME/studytracker-backup.XXXXXXXX")
+backup_dir=$(cd "$backup_dir" && pwd -P)
+case "$backup_dir/" in "$(pwd -P)/"*) exit 1 ;; esac
+if git -C "$backup_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then exit 1; fi
+archive="studytracker-dev-$(date -u +%Y%m%dT%H%M%SZ).dump"
+printf '%s\n' "$day" > "$backup_dir/jst-date"
+study_manifest source_sql > "$backup_dir/before"
+docker exec "$src" pg_dump -w -U studytracker_migration -d studytracker -Fc -n study \
+  > "$backup_dir/$archive.partial"
+test -s "$backup_dir/$archive.partial"
+docker exec -i "$src" pg_restore --list < "$backup_dir/$archive.partial" > "$backup_dir/toc"
+for table in certifications study_records flyway_schema_history; do
+  grep -q "TABLE DATA study $table " "$backup_dir/toc"
+done
+for seq in certifications_id_seq study_records_id_seq; do
+  grep -q "SEQUENCE SET study $seq " "$backup_dir/toc"
+done
+grep -q 'FK CONSTRAINT study ' "$backup_dir/toc"
+grep -q 'INDEX study idx_study_records_certification_id_study_date ' "$backup_dir/toc"
+grep -q 'INDEX study idx_study_records_study_date ' "$backup_dir/toc"
+study_manifest source_sql > "$backup_dir/after"
+cmp -s "$backup_dir/before" "$backup_dir/after"
+mv "$backup_dir/$archive.partial" "$backup_dir/$archive"
+(cd "$backup_dir" && shasum -a 256 "$archive" before jst-date > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+printf '退避先 %s\n' "$backup_dir"
+```
+
+終了コード0、空でない確定ファイル、目録の対象一致、退避前後の一致、ハッシュ照合成功を確認する。`toc` でスキーマ、表、データ、IDENTITYシーケンス、主キー・外部キー、索引、ACLを確認。CHECKやNOT NULLは表定義に含まれる場合がある。目録だけで復元成功とは判定しない。失敗時の部分ファイルや検証未完了の世代は使用せず、新しいディレクトリでやり直す。ダンプ、照合ファイル、エラー詳細を共有・コミットしない。
+
+### 4. 隔離先の準備と復元
+
+直前の退避から同じ専用シェルで続ける。自分で作成し保護してきた退避だけを使用する。既存のComposeサービスには復元しない。退避元と同じローカルイメージIDを用い、専用の一時コンテナ・専用DB・外部通信なし・ポート公開なし・データはtmpfsとする。Docker Desktopの空きメモリを確認する。tmpfsは停止で消えるため、必要な確認を停止前に完了する。
+
+```bash
+(cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
+test "$day" = "$(cat "$backup_dir/jst-date")"
+marker=$(uuidgen)
+dst=$(docker run -d --rm --network none --log-driver none --label "studytracker.verify=$marker" \
+  --tmpfs /var/lib/postgresql/data:rw,size=512m \
+  -e POSTGRES_USER=restore_admin -e POSTGRES_DB=studytracker_restore_check \
+  "$image" sh -ec 'export POSTGRES_PASSWORD="$(cat /proc/sys/kernel/random/uuid)"
+    exec docker-entrypoint.sh postgres -c listen_addresses=')
+printf '検証先ID %s 識別ラベル %s\n' "$dst" "$marker"
+verify_target() {
+  test -n "$dst" && test "$src" != "$dst" &&
+  test "$(docker inspect -f '{{.Id}} {{.Image}} {{.HostConfig.NetworkMode}} {{index .Config.Labels "studytracker.verify"}}' "$dst")" = "$dst $image none $marker" &&
+  test "$(docker inspect -f '{{index .HostConfig.Tmpfs "/var/lib/postgresql/data"}}' "$dst")" = 'rw,size=512m' &&
+  test "$(docker inspect -f '{{range .Mounts}}{{if ne .Type "tmpfs"}}unsafe{{end}}{{end}}OK' "$dst")" = OK
+}
+verify_target || exit 1
+for attempt in {1..60}; do
+  if docker exec "$dst" sh -c 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U restore_admin -d studytracker_restore_check'; then
+    break
+  fi
+  sleep 1
+done
+docker exec "$dst" sh -c 'test "$(cat /proc/1/comm)" = postgres && grep -q " /var/lib/postgresql/data tmpfs " /proc/mounts'
+target_sql() {
+  verify_target || return 1
+  docker exec -i "$dst" psql -XqAtw -v ON_ERROR_STOP=1 -U restore_admin -d studytracker_restore_check "$@"
+}
+test "$(target_sql </dev/null -c "$identity")" = 'studytracker_restore_check|restore_admin|restore_admin|17'
+test "$(target_sql </dev/null -c "select count(*) from pg_namespace where nspname not like 'pg_%' and nspname not in ('public','information_schema')")" = 0
+test "$(target_sql </dev/null -c "select count(*) from pg_class where relnamespace='public'::regnamespace")" = 0
+```
+
+新規クラスタの管理者は `restore_admin`。初期秘密はコンテナ内部だけで生成し、アプリの接続先や `.env` は変更しない。次の2ロールは所有者とACLの再現用に隔離先だけでNOLOGINとして作る。移行ロールのDB作成権限は与えず、専用DB内のスキーマ作成権限だけを一時付与する。
+
+```bash
+target_sql <<'SQL'
+CREATE ROLE studytracker_migration NOLOGIN NOINHERIT;
+CREATE ROLE studytracker_app NOLOGIN NOINHERIT;
+REVOKE ALL ON DATABASE studytracker_restore_check FROM PUBLIC;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT CONNECT ON DATABASE studytracker_restore_check TO studytracker_app, studytracker_migration;
+GRANT CREATE ON DATABASE studytracker_restore_check TO studytracker_migration;
+ALTER DATABASE studytracker_restore_check SET search_path TO study;
+SQL
+verify_target || exit 1
+test "$(target_sql </dev/null -c "$identity")" = 'studytracker_restore_check|restore_admin|restore_admin|17'
+test "$(target_sql </dev/null -c "select to_regnamespace('study') is null")" = t
+(cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
+docker exec -i "$dst" pg_restore -w -U restore_admin -d studytracker_restore_check \
+  --role=studytracker_migration --no-owner --single-transaction --exit-on-error \
+  < "$backup_dir/$archive"
+target_sql </dev/null -c 'REVOKE CREATE ON DATABASE studytracker_restore_check FROM studytracker_migration'
+```
+
+復元先は固定DB。新規DB作成・既存オブジェクト削除・ACL省略のオプションは使わない。`--no-owner` と `--role` により移行ロールで作成し、元の所有者と一致することを次で確認する。異常時は復元を続行せず、既存環境での再試行や権限拡大を避ける。役割と権限は検証用でありログイン秘密は復元しない。
+
+### 5. 復元結果の判定
+
+```bash
+study_manifest target_sql > "$backup_dir/restored"
+cmp -s "$backup_dir/before" "$backup_dir/restored"
+grep -qx 'orphans|0' "$backup_dir/restored"
+target_sql <<'SQL'
+SELECT version, checksum, success FROM study.flyway_schema_history ORDER BY installed_rank;
+SELECT conname, convalidated, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE connamespace='study'::regnamespace ORDER BY conname;
+SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='study' ORDER BY indexname;
+SELECT table_name,column_name,is_nullable,is_identity FROM information_schema.columns
+WHERE table_schema='study' ORDER BY table_name,ordinal_position;
+SELECT grantee, table_name, privilege_type FROM information_schema.table_privileges
+WHERE table_schema='study' AND grantee<>'studytracker_migration' ORDER BY 1,2,3;
+SELECT has_schema_privilege('studytracker_app','study','USAGE'),
+       has_schema_privilege('studytracker_app','study','CREATE'),
+       has_database_privilege('studytracker_migration',current_database(),'CREATE');
+SQL
+```
+
+- `cmp` の終了コード0、孤児0件、V1・V2の成功とchecksum一致、主キー・CHECK・NOT NULL・IDENTITY・外部キーのON DELETE RESTRICT、IDX-003・004とFlyway索引を照合する。未検証の制約がないことも確認する。
+- 業務表・履歴・シーケンス・スキーマの所有者は移行ロール。通常ロールの表権限は業務2表のSELECT・INSERT・UPDATE・DELETEだけ。履歴への権限なし。最後の照会は `t|f|f`。DB管理者名・DB名とログイン可否は意図した差分。
+- `before` と `restored` の一致で全列・履歴・採番状態、資格ID別および全体の累計・週・月を確認。集計は退避時の固定JST日付、最終行は全体。次の試験は一致確認後の隔離先限定。元のDBでは採番を試さない。
+
+```bash
+test "$(target_sql </dev/null -c "$identity")" = 'studytracker_restore_check|restore_admin|restore_admin|17'
+target_sql <<'SQL'
+BEGIN;
+SET LOCAL ROLE studytracker_app;
+DO $$
+DECLARE
+  cid bigint;
+  rid bigint;
+  cmax bigint := coalesce((SELECT max(id) FROM study.certifications),0);
+  rmax bigint := coalesce((SELECT max(id) FROM study.study_records),0);
+BEGIN
+  INSERT INTO study.certifications(name,target_minutes,status,result,created_at,updated_at)
+  VALUES ('復元検証',60,'NOT_STARTED','NOT_TAKEN',now(),now()) RETURNING id INTO cid;
+  INSERT INTO study.study_records(certification_id,study_date,duration_minutes,category,created_at,updated_at)
+  VALUES (cid,current_date,1,'OTHER',now(),now()) RETURNING id INTO rid;
+  IF cid<=cmax OR rid<=rmax THEN RAISE EXCEPTION '採番不整合'; END IF;
+END $$;
+ROLLBACK;
+SQL
+```
+
+採番に欠番があってもよい。両IDが既存最大値を超え、関連付けて登録できることを確認。ROLLBACKで試験行は残らないが、消費したシーケンスは戻らない。空の退避での一致と、実データを含む復元確認は区別して記録する。
+
+### 6. 隔離環境の終了
+
+判定を記録したら以下を実行。停止すると `--rm` により今回の検証コンテナだけが終了・除去される。元のCompose、Volume、退避ファイルは残す。
+
+```bash
+verify_target || exit 1
+docker stop "$dst"
+docker ps -a --filter "label=studytracker.verify=$marker"
+docker compose ps -a
+```
+
+中断でシェルが閉じた場合は記録した完全なIDと識別ラベル、イメージ、network none、tmpfs、既存Volume未接続を個別確認し、その検証IDだけを停止する。対象が不明なら停止せず調査する。失敗理由・照合項目の合否・件数だけを記録し、再試行は新しい隔離先で行う。
+
+参考資料は [PostgreSQL 17 pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html)、[pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)、[Docker tmpfs](https://docs.docker.com/engine/storage/tmpfs/)、[ネットワーク分離](https://docs.docker.com/engine/network/drivers/none/)。
+
+## 障害時の切り分け
+
+最初に失敗した段階と終了コードを確認する。ログは手元で必要部分だけ確認し、秘密、接続文字列、SQL入力値、業務データを記録・転送しない。原因不明のまま再初期化や権限緩和をしない。
+
+| 事象 | 確認箇所と対応 |
+|---|---|
+| Docker Desktop未起動 | `docker version` にServerがない、ソケット接続不可ならDesktopを起動して待つ。`docker context show` が想定外ならそのまま作業しない。 |
+| PostgreSQL起動失敗 | `docker compose config --quiet` で設定を検証。`docker compose ps -a` と `docker compose logs --tail 30 db` を手元で確認し、空き容量・既存Volume・イメージのメジャー版・初期化中断を切り分ける。中途状態のVolumeに初期SQLを再投入しない。 |
+| ポート競合 | `lsof -nP -iTCP:5432 -iTCP:8080 -sTCP:LISTEN` で所有者を確認。自分が起動した重複プロセスのみ通常停止。他プロジェクトの停止、無断のポート変更はしない。 |
+| Java版不一致 | `"$JAVA_HOME/bin/java" -version` と `./mvnw -v` で21を確認。スクリプトは `.local/jdk/Contents/Home` が優先。シェル限定で正しいJDKを選ぶ。 |
+| DB接続不備 | DBのhealthy、`.env` の存在・権限、対象6キーの不足、起動時の環境を確認。認証失敗なら初回生成時の秘密との一致を管理者に確認。既存Volumeに対して再生成しない。 |
+| 誤接続防止で拒否 | dev/testの単独指定、通常と移行のURL・ロール、実DB名・current_user・session_userを照合。localhost表記や追加URL引数、外部設定の上書きも確認。許可リスト・事前検証は維持。 |
+| Flyway失敗 | `docker compose exec -T db psql -Xw -U studytracker_migration -d studytracker -c 'SELECT version,checksum,success FROM study.flyway_schema_history ORDER BY installed_rank'` で確認。testならロールとDB名の両方をtest用にする。接続拒否・権限・履歴不一致・DDL失敗を分け、V1/V2の編集、履歴の直接更新、clean・repairを行わない。 |
+| アプリ起動失敗 | 8080、JDK、JARの生成成功・ファイル名、プロファイル、最初の例外を確認。Flyway完了後のHibernate検証失敗はEntityと適用スキーマを照合。ddl-autoを変更しない。 |
+| 退避失敗 | 対象・所有者・アクセス権、空き容量、ツール版、更新停止、目録と照合結果を確認。不完全な世代は復元に使用せず直近の正常世代を保持。 |
+| 復元失敗 | ハッシュ、イメージID、tmpfs容量、DB名・空状態、所有者・ACLを確認。隔離先だけを識別して停止し、新しい検証環境で再試行。既存DBを復元先に切り替えない。 |
