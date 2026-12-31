@@ -1,8 +1,11 @@
 package com.studytracker.service;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.time.ZoneId;
 
+import com.studytracker.dto.CertificationView;
 import com.studytracker.dto.StudyRecordView;
 import com.studytracker.entity.StudyCategory;
 import com.studytracker.entity.StudyRecord;
@@ -49,6 +52,51 @@ public class StudyRecordService {
         records.save(new StudyRecord(target.get(), date, Integer.parseInt(form.durationMinutes()),
                 form.memo(), StudyCategory.valueOf(form.category())));
         return Registration.SAVED;
+    }
+
+    public record EditData(CertificationView owner, StudyRecordForm form) {}
+
+    @Transactional(readOnly = true)
+    public Optional<EditData> editData(long id) {
+        return records.findById(id).map(record -> {
+            var owner = CertificationView.from(record.getCertification());
+            var form = new StudyRecordForm(Long.toString(owner.id()), record.getStudyDate().toString(),
+                    Integer.toString(record.getDurationMinutes()), record.getMemo(), record.getCategory().name());
+            return new EditData(owner, form);
+        });
+    }
+
+    public enum Update { SAVED, FUTURE_DATE, MISSING }
+
+    @Transactional
+    public Update update(long id, StudyRecordForm form) {
+        var target = records.findOneById(id);
+        if (target.isEmpty()) {
+            return Update.MISSING;
+        }
+        LocalDate date = form.date();
+        if (date.isAfter(today())) {
+            return Update.FUTURE_DATE;
+        }
+        target.get().update(date, Integer.parseInt(form.durationMinutes()), form.memo(),
+                StudyCategory.valueOf(form.category()));
+        return Update.SAVED;
+    }
+
+    public enum Deletion { DELETED, MISSING, UNCONFIRMED }
+
+    @Transactional
+    public Deletion delete(long id, Instant confirmedAt) {
+        var target = records.findOneById(id);
+        if (target.isEmpty()) {
+            return Deletion.MISSING;
+        }
+        // 一覧表示後に訂正された記録は、最新内容の再確認が必要。
+        if (!target.get().getUpdatedAt().equals(confirmedAt)) {
+            return Deletion.UNCONFIRMED;
+        }
+        records.delete(target.get());
+        return Deletion.DELETED;
     }
 
     @Transactional(readOnly = true)

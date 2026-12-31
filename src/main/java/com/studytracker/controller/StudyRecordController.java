@@ -1,5 +1,6 @@
 package com.studytracker.controller;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -23,11 +25,14 @@ public class StudyRecordController {
     private final StudyRecordService records;
     private final CertificationService certifications;
     private final Validator validator;
+    private final StudyRecordDeleteConfirmations confirmations;
 
-    public StudyRecordController(StudyRecordService records, CertificationService certifications, Validator validator) {
+    public StudyRecordController(StudyRecordService records, CertificationService certifications,
+                                 Validator validator, StudyRecordDeleteConfirmations confirmations) {
         this.records = records;
         this.certifications = certifications;
         this.validator = validator;
+        this.confirmations = confirmations;
     }
 
     @GetMapping("/study-records")
@@ -43,7 +48,11 @@ public class StudyRecordController {
         }
         model.addAttribute("options", options);
         model.addAttribute("filterId", id);
-        model.addAttribute("records", records.list(id, Math.max(1, page)));
+        var result = records.list(id, Math.max(1, page));
+        var tokens = new HashMap<Long, String>();
+        result.forEach(item -> tokens.put(item.id(), confirmations.issue(item.id(), item.updatedAt())));
+        model.addAttribute("deleteTokens", tokens);
+        model.addAttribute("records", result);
         return "study-records/list";
     }
 
@@ -80,16 +89,8 @@ public class StudyRecordController {
 
     @PostMapping("/study-records")
     String register(@RequestParam MultiValueMap<String, String> params, Model model, RedirectAttributes redirect) {
-        var form = new StudyRecordForm(params.getFirst("certificationId"), params.getFirst("studyDate"),
-                params.getFirst("durationMinutes"), params.getFirst("memo"), params.getFirst("category"));
-        var errors = new HashMap<String, String>();
-        validator.validate(form).forEach(v -> errors.put(v.getPropertyPath().toString(), v.getMessage()));
-        form.checkFields(errors);
-        for (String field : List.of("certificationId", "studyDate", "durationMinutes", "memo", "category")) {
-            if (params.getOrDefault(field, List.of()).size() > 1) {
-                errors.put(field, "値は1つだけ指定してください");
-            }
-        }
+        var form = readForm(params, params.getFirst("certificationId"));
+        var errors = validate(form, params);
         if (errors.isEmpty()) {
             switch (records.register(form)) {
                 case SAVED -> {
@@ -106,6 +107,108 @@ public class StudyRecordController {
             return missing(redirect);
         }
         return showForm(model, options, form, errors, params, StudyRecordForm.parseId(params.getFirst("originId")));
+    }
+
+    private StudyRecordForm readForm(MultiValueMap<String, String> params, String ownerId) {
+        return new StudyRecordForm(ownerId, params.getFirst("studyDate"), params.getFirst("durationMinutes"),
+                params.getFirst("memo"), params.getFirst("category"));
+    }
+
+    private Map<String, String> validate(StudyRecordForm form, MultiValueMap<String, String> params) {
+        var errors = new HashMap<String, String>();
+        validator.validate(form).forEach(v -> errors.put(v.getPropertyPath().toString(), v.getMessage()));
+        form.checkFields(errors);
+        for (String field : List.of("certificationId", "studyDate", "durationMinutes", "memo", "category")) {
+            if (params.getOrDefault(field, List.of()).size() > 1) {
+                errors.put(field, "値は1つだけ指定してください");
+            }
+        }
+        return errors;
+    }
+
+    @GetMapping("/study-records/{id}/edit")
+    String edit(@PathVariable String id, @RequestParam MultiValueMap<String, String> params,
+                Model model, RedirectAttributes redirect) {
+        Long key = StudyRecordForm.parseId(id);
+        var data = key == null ? null : records.editData(key).orElse(null);
+        if (data == null) {
+            return recordMissing(params, redirect);
+        }
+        return showEdit(model, key, data.owner(), data.form(), Map.of(), params);
+    }
+
+    @PostMapping("/study-records/{id}/edit")
+    String update(@PathVariable String id, @RequestParam MultiValueMap<String, String> params,
+                  Model model, RedirectAttributes redirect) {
+        // 値を変換する前にキーの存在を判定する。空・同一ID・複数指定も拒否する。
+        boolean ownerSpecified = params.keySet().stream().anyMatch(name ->
+                name.equals("certificationId") || name.startsWith("certificationId[")
+                        || name.equals("certification.id") || name.equals("certification_id"));
+        Long key = StudyRecordForm.parseId(id);
+        var data = key == null ? null : records.editData(key).orElse(null);
+        if (data == null) {
+            return recordMissing(params, redirect);
+        }
+        if (ownerSpecified) {
+            return showEdit(model, key, data.owner(), data.form(), Map.of("certificationId",
+                    "編集時に対象資格は指定できません。資格を変更する場合は削除後に再登録してください"), params);
+        }
+        var form = readForm(params, data.form().certificationId());
+        var errors = validate(form, params);
+        if (errors.isEmpty()) {
+            switch (records.update(key, form)) {
+                case SAVED -> {
+                    redirect.addFlashAttribute("success", "学習記録を更新しました");
+                    return backToList(params, redirect);
+                }
+                case MISSING -> { return recordMissing(params, redirect); }
+                case FUTURE_DATE -> errors.put("studyDate", "学習日は日本時間の今日以前の日付を入力してください");
+            }
+        }
+        return showEdit(model, key, data.owner(), form, errors, params);
+    }
+
+    private String showEdit(Model model, long id, CertificationView owner, StudyRecordForm form,
+                            Map<String, String> errors, MultiValueMap<String, String> params) {
+        model.addAttribute("editId", id);
+        model.addAttribute("owner", owner);
+        model.addAttribute("filterId", StudyRecordForm.parseId(params.getFirst("filterId")));
+        model.addAttribute("page", Math.max(1, pageNumber(params, "page")));
+        model.addAttribute("categories", StudyCategory.values());
+        model.addAttribute("form", form);
+        model.addAttribute("issues", errors);
+        return "study-records/form";
+    }
+
+    @PostMapping("/study-records/{id}/delete")
+    String delete(@PathVariable String id, @RequestParam MultiValueMap<String, String> params,
+                  RedirectAttributes redirect) {
+        Long key = StudyRecordForm.parseId(id);
+        if (key == null) {
+            return recordMissing(params, redirect);
+        }
+        var values = params.getOrDefault("confirmation", List.of());
+        Instant confirmedAt = values.size() == 1 ? confirmations.consume(key, values.getFirst()) : null;
+        switch (records.delete(key, confirmedAt)) {
+            case MISSING -> { return recordMissing(params, redirect); }
+            case UNCONFIRMED -> redirect.addFlashAttribute("notice", "削除の確認が必要です");
+            case DELETED -> redirect.addFlashAttribute("success", "学習記録を削除しました");
+        }
+        return backToList(params, redirect);
+    }
+
+    private String recordMissing(MultiValueMap<String, String> params, RedirectAttributes redirect) {
+        redirect.addFlashAttribute("notice", "学習記録が見つかりません");
+        return backToList(params, redirect);
+    }
+
+    private String backToList(MultiValueMap<String, String> params, RedirectAttributes redirect) {
+        Long filter = StudyRecordForm.parseId(params.getFirst("filterId"));
+        if (filter != null) {
+            redirect.addAttribute("certificationId", filter);
+        }
+        redirect.addAttribute("page", Math.max(1, pageNumber(params, "page")));
+        return "redirect:/study-records";
     }
 
     private String showForm(Model model, List<CertificationView> options, StudyRecordForm form,

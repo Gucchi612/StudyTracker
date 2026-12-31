@@ -36,6 +36,16 @@
       </div>
       <span class="status" th:text="${item.category}"></span>
       <strong th:text="${item.duration}"></strong>
+      <div class="record-actions">
+        <a class="btn btn-light" th:aria-label="|記録ID ${item.id} を編集|"
+           th:href="${filterId == null} ? @{/study-records/{id}/edit(id=${item.id},page=${page})} : @{/study-records/{id}/edit(id=${item.id},filterId=${filterId},page=${page})}">編集</a>
+        <form class="delete-record" method="post" th:action="@{/study-records/{id}/delete(id=${item.id})}"
+              th:attr="data-confirmation=${deleteTokens[item.id]},data-target=|記録ID ${item.id}　${item.studyDate}　${item.duration}　${item.certification.label()}|">
+          <input type="hidden" name="page" th:value="${page}">
+          <input type="hidden" name="filterId" th:if="${filterId != null}" th:value="${filterId}">
+          <button type="button" class="btn btn-outline-danger" disabled th:aria-label="|記録ID ${item.id} を削除|">削除</button>
+        </form>
+      </div>
     </article>
   </div>
   <nav aria-label="学習記録のページ" class="d-flex justify-content-center gap-4 align-items-center mt-4" th:unless="${records.empty}">
@@ -47,5 +57,6 @@
   </nav>
   <a th:if="${filterId != null}" class="d-inline-block mt-3" th:href="@{/certifications/{id}(id=${filterId})}">← 資格詳細へ</a>
 </main>
+<script th:src="@{/study-records.js}" defer></script>
 </body>
 </html>

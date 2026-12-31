@@ -3,6 +3,7 @@ package com.studytracker.config;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -24,6 +25,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -332,5 +334,288 @@ class StudyRecordIntegrationTest {
             connection.rollback(point);
             connection.releaseSavepoint(point);
         }
+    }
+
+    private long addRecord(long owner) throws Exception {
+        var data = fields(owner);
+        data.set("memo", "問1\r\n問2");
+        save(data);
+        return (long) rows(owner).getLast().get("id");
+    }
+
+    private String edit(long id) {
+        return PATH + "/" + id + "/edit";
+    }
+
+    private String remove(long id) {
+        return PATH + "/" + id + "/delete";
+    }
+
+    private MultiValueMap<String, String> changes() {
+        var data = new LinkedMultiValueMap<String, String>();
+        data.set("studyDate", "2024-02-29");
+        data.set("durationMinutes", "60");
+        data.set("memo", "変更\r後");
+        data.set("category", "OTHER");
+        return data;
+    }
+
+    private String confirmation(MockHttpSession session, long owner, long id, int number) throws Exception {
+        var result = mvc.perform(get(PATH).session(session).param("certificationId", "" + owner)
+                        .param("page", "" + number)).andExpect(status().isOk()).andReturn();
+        var tokens = (Map<?, ?>) result.getModelAndView().getModel().get("deleteTokens");
+        String token = (String) tokens.get(id);
+        assertNotNull(token);
+        String html = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertTrue(html.contains("data-confirmation=\"" + token + "\""));
+        assertTrue(html.contains("data-target=\"記録ID " + id + "　"));
+        assertFalse(html.contains("name=\"confirmation\""));
+        return token;
+    }
+
+    @Test
+    void editFormShowsReadOnlyOwnerAndCancelLink() throws Exception {
+        long owner = certification();
+        long id = addRecord(owner);
+        var before = snapshot();
+        mvc.perform(get(edit(id)).param("filterId", "" + owner).param("page", "2"))
+                .andExpect(content().string(containsString("学習記録編集")))
+                .andExpect(content().string(containsString("記録ID " + id)))
+                .andExpect(content().string(containsString("同名資格（ID " + owner)))
+                .andExpect(content().string(not(containsString("name=\"certificationId\""))))
+                .andExpect(content().string(containsString("value=\"800\"")))
+                .andExpect(content().string(containsString("問1\n問2")))
+                .andExpect(content().string(matchesPattern("(?s).*value=\"PRACTICE\"\\s+selected=.*")))
+                .andExpect(content().string(containsString("href=\"/study-records?certificationId=" + owner + "&amp;page=2\"")));
+        assertEquals(before, snapshot());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"same", "other", "empty", "malformed", "multiple", "query", "indexed"})
+    void rejectsOwnerBeforeFieldConversion(String kind) throws Exception {
+        long a = certification();
+        long b = certification();
+        long id = addRecord(a);
+        addRecord(b);
+        var before = snapshot();
+        var data = changes();
+        var request = post(edit(id));
+        switch (kind) {
+            case "same" -> data.set("certificationId", "" + a);
+            case "other" -> data.set("certificationId", "" + b);
+            case "empty" -> data.set("certificationId", "");
+            case "malformed" -> {
+                data.set("certificationId", "not-a-long");
+                data.set("durationMinutes", "not-an-integer");
+                data.set("studyDate", "invalid");
+            }
+            case "multiple" -> data.put("certificationId", List.of("" + a, "" + b));
+            case "query" -> request.queryParam("certificationId", "" + a);
+            case "indexed" -> data.set("certificationId[0]", "" + a);
+        }
+        mvc.perform(request.params(data).with(csrf()))
+                .andExpect(view().name("study-records/form"))
+                .andExpect(model().attribute("issues", aMapWithSize(1)))
+                .andExpect(content().string(containsString("編集時に対象資格は指定できません")))
+                .andExpect(content().string(containsString("value=\"800\"")));
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void editsFourFieldsAndPreservesOwnerAndCreationTime() throws Exception {
+        long owner = certification();
+        long id = addRecord(owner);
+        addRecord(owner);
+        var before = snapshot();
+        var original = rows(owner);
+        mvc.perform(post(edit(id)).params(changes()).with(csrf()))
+                .andExpect(redirectedUrl(PATH + "?page=1"))
+                .andExpect(flash().attribute("success", "学習記録を更新しました"));
+        assertEquals(before.getFirst(), snapshot().getFirst());
+        var saved = rows(owner);
+        assertEquals(original.getLast(), saved.getLast());
+        var row = saved.getFirst();
+        assertEquals(id, row.get("id"));
+        assertEquals(owner, row.get("certification_id"));
+        assertEquals("2024-02-29", row.get("study_date").toString());
+        assertEquals(60, row.get("duration_minutes"));
+        assertEquals("変更\n後", row.get("memo"));
+        assertEquals("OTHER", row.get("category"));
+        assertEquals(original.getFirst().get("created_at"), row.get("created_at"));
+        assertTrue(((Timestamp) row.get("updated_at")).after((Timestamp) original.getFirst().get("updated_at")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"問1\n問2", "問1\r\n問2", "問1\r問2", "", "null"})
+    void unchangedEditKeepsAllColumns(String memo) throws Exception {
+        long owner = certification();
+        var data = fields(owner);
+        if (!memo.equals("null")) {
+            data.set("memo", memo);
+        }
+        save(data);
+        long id = (long) rows(owner).getFirst().get("id");
+        var before = snapshot();
+        data.remove("certificationId");
+        data.set("memo", memo.equals("null") ? "" : memo);
+        data.set("durationMinutes", "0800");
+        mvc.perform(post(edit(id)).params(data).with(csrf()))
+                .andExpect(flash().attribute("success", "学習記録を更新しました"));
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void preservesInitialBlankLineInTextarea() throws Exception {
+        var data = fields(certification());
+        data.set("memo", "\n問1");
+        save(data);
+        long id = (long) rows(Long.parseLong(data.getFirst("certificationId"))).getFirst().get("id");
+        mvc.perform(get(edit(id))).andExpect(content().string(containsString(">\n\n問1</textarea>")));
+        var before = snapshot();
+        data.remove("certificationId");
+        data.set("memo", "\r\n問1");
+        mvc.perform(post(edit(id)).params(data).with(csrf())).andExpect(status().is3xxRedirection());
+        assertEquals(before, snapshot());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"studyDate", "durationMinutes", "category"})
+    void missingOrMultipleEditValuesAreRejected(String field) throws Exception {
+        long id = addRecord(certification());
+        var before = snapshot();
+        var data = changes();
+        data.add(field, data.getFirst(field));
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post(edit(id)).params(data).with(csrf()))
+                    .andExpect(model().attribute("issues", hasKey(field)));
+            assertEquals(before, snapshot());
+            data.remove(field);
+        }
+    }
+
+    static Stream<Arguments> invalidEdits() {
+        return invalid().filter(args -> !args.get()[0].equals("certificationId"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidEdits")
+    void invalidEditDoesNotWrite(String field, String value) throws Exception {
+        long id = addRecord(certification());
+        var before = snapshot();
+        var data = changes();
+        data.set(field, value);
+        mvc.perform(post(edit(id)).params(data).with(csrf()))
+                .andExpect(view().name("study-records/form"))
+                .andExpect(model().attribute("issues", hasKey(field)))
+                .andExpect(content().string(containsString("action=\"" + edit(id) + "\"")));
+        assertEquals(before, snapshot());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "empty", "wrong", "duplicate", "other", "session"})
+    void csrfAloneCannotDelete(String kind) throws Exception {
+        long owner = certification();
+        long id = addRecord(owner);
+        long other = addRecord(owner);
+        var session = new MockHttpSession();
+        String value = confirmation(session, owner, id, 1);
+        var request = post(remove(kind.equals("other") ? other : id));
+        switch (kind) {
+            case "empty" -> request.param("confirmation", "");
+            case "wrong" -> request.param("confirmation", "true");
+            case "duplicate" -> request.param("confirmation", value, value);
+            case "other", "session" -> request.param("confirmation", value);
+        }
+        var before = snapshot();
+        mvc.perform(request.session(kind.equals("session") ? new MockHttpSession() : session).with(csrf()))
+                .andExpect(redirectedUrl(PATH + "?page=1"))
+                .andExpect(flash().attribute("notice", "削除の確認が必要です"));
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void confirmationCannotReplaceCsrf() throws Exception {
+        long owner = certification();
+        long id = addRecord(owner);
+        var session = new MockHttpSession();
+        String token = confirmation(session, owner, id, 1);
+        var before = snapshot();
+        for (var request : List.of(post(edit(id)).params(changes()), post(remove(id)).param("confirmation", token))) {
+            mvc.perform(request.session(session)).andExpect(status().isForbidden());
+            assertEquals(before, snapshot());
+            mvc.perform(request.with(csrf().useInvalidToken())).andExpect(status().isForbidden());
+            assertEquals(before, snapshot());
+        }
+        mvc.perform(post(remove(id)).param("confirmation", token).session(session).with(csrf()))
+                .andExpect(flash().attribute("success", "学習記録を削除しました"));
+        assertTrue(snapshot().getLast().stream().noneMatch(row -> row.get("id").equals(id)));
+    }
+
+    @Test
+    void staleAndConsumedConfirmationCannotDelete() throws Exception {
+        long owner = certification();
+        long id = addRecord(owner);
+        long other = addRecord(owner);
+        var session = new MockHttpSession();
+        String old = confirmation(session, owner, id, 1);
+        mvc.perform(post(edit(id)).params(changes()).with(csrf())).andExpect(status().is3xxRedirection());
+        entityManager.flush();
+        entityManager.clear();
+        var before = snapshot();
+        String fresh = confirmation(session, owner, id, 1);
+        for (var pair : List.of(Map.entry(id, old), Map.entry(other, fresh), Map.entry(id, fresh))) {
+            mvc.perform(post(remove(pair.getKey())).session(session).param("confirmation", pair.getValue()).with(csrf()))
+                    .andExpect(flash().attribute("notice", "削除の確認が必要です"));
+            assertEquals(before, snapshot());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "0", "9223372036854775807", "9223372036854775808"})
+    void missingRecordPreservesFilterAndData(String id) throws Exception {
+        long owner = certification();
+        addRecord(owner);
+        var before = snapshot();
+        String base = PATH + "/" + id;
+        for (var request : List.of(get(base + "/edit"), post(base + "/edit").params(changes()).with(csrf()),
+                post(base + "/delete").with(csrf()))) {
+            mvc.perform(request.param("filterId", "" + owner).param("page", "2"))
+                    .andExpect(redirectedUrl(PATH + "?certificationId=" + owner + "&page=2"))
+                    .andExpect(flash().attribute("notice", "学習記録が見つかりません"));
+            assertEquals(before, snapshot());
+        }
+    }
+
+    @Test
+    void keepsOriginalPageAfterMoveAndCorrectsVanishedLastPage() throws Exception {
+        long owner = certification();
+        long other = certification();
+        addRecord(other);
+        var unrelated = rows(other);
+        jdbc.update("""
+                insert into study.study_records(certification_id,study_date,duration_minutes,memo,category,created_at,updated_at)
+                select ?, date '2024-01-01', 30, '同一記録', 'OTHER', now(), now() from generate_series(1,51)
+                """, owner);
+        long moved = page(owner, "2").getContent().getFirst().id();
+        String back = PATH + "?certificationId=" + owner + "&page=2";
+        mvc.perform(post(edit(moved)).params(changes()).param("filterId", "" + owner).param("page", "2").with(csrf()))
+                .andExpect(redirectedUrl(back));
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(moved, page(owner, "1").getContent().getFirst().id());
+        var last = page(owner, "2").getContent().getFirst();
+        assertNotEquals(moved, last.id());
+        var session = new MockHttpSession();
+        String token = confirmation(session, owner, last.id(), 2);
+        mvc.perform(post(remove(last.id())).session(session).param("confirmation", token)
+                        .param("filterId", "" + owner).param("page", "2").with(csrf()))
+                .andExpect(redirectedUrl(back)).andExpect(flash().attribute("success", "学習記録を削除しました"));
+        entityManager.flush();
+        entityManager.clear();
+        var corrected = page(owner, "2");
+        assertEquals(0, corrected.getNumber());
+        assertEquals(50, corrected.getTotalElements());
+        assertTrue(corrected.stream().noneMatch(row -> row.id() == last.id()));
+        assertEquals(unrelated, rows(other));
     }
 }

@@ -15,3 +15,6 @@ CertificationController は登録・編集の5項目の取込み、検証、フ�
 
 ## 反復3（F-006・007）
 StudyRecordController が画面入力・遷移を担当。StudyRecordForm は5項目を受け、改行をLFに統一してMI-006〜010を検証。StudyCategory はDB第12章の6種を文字列で保持する。StudyRecordService はJST日付・登録先確認、保存、ページ補正、StudyRecordViewへの変換を担当。StudyRecordRepository は資格を含めてページ取得する。StudyRecord から Certification への単方向ManyToOneとし、所属は更新不可、削除伝播なし。
+
+## 反復4（F-008・009）
+StudyRecordController は登録と編集の入力検証・画面を共用し、一覧復帰用の filterId・page を所属から分離する。StudyRecordService は保存済みの所属と編集値を取得し、更新・削除時は StudyRecordRepository で対象をロックして再確認する。StudyRecord は4項目だけ変更可能。StudyRecordDeleteConfirmations はセッションごとに削除確認値と対象ID・更新日時を最大200件保持する。

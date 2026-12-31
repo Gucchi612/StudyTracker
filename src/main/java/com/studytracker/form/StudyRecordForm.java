@@ -30,6 +30,11 @@ public record StudyRecordForm(
         }
     }
 
+    public String textareaMemo() {
+        // HTMLのtextarea直後の改行はブラウザで1つ読み飛ばされる。
+        return memo != null && memo.startsWith("\n") ? "\n" + memo : memo;
+    }
+
     public static Long parseId(String input) {
         if (input == null || !input.matches("[0-9]{1,19}")) {
             return null;

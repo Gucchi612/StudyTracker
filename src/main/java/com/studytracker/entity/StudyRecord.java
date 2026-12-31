@@ -2,6 +2,7 @@ package com.studytracker.entity;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -55,6 +56,17 @@ public class StudyRecord {
         this.category = category;
     }
 
+    public void update(LocalDate studyDate, int durationMinutes, String memo, StudyCategory category) {
+        this.studyDate = studyDate;
+        this.durationMinutes = durationMinutes;
+        // 空のテキスト欄を再送しただけなら既存のNULLと空文字の区別を維持する。
+        if (!Objects.toString(this.memo, "").equals(Objects.toString(memo, ""))) {
+            this.memo = memo;
+        }
+        this.category = category;
+    }
+
+    public Instant getUpdatedAt() { return updatedAt; }
     public Long getId() { return id; }
     public Certification getCertification() { return certification; }
     public LocalDate getStudyDate() { return studyDate; }

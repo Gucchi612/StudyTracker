@@ -86,3 +86,9 @@ label { display: block; font-weight: 600; margin-bottom: 7px; }
 @media (max-width: 460px) {
   .brand { width: 100%; margin-bottom: 0; }
 }
+
+.record-actions { display: flex; gap: 8px; justify-content: end; grid-column: -3 / -1; }
+.record-actions .btn { padding: 6px 14px; font-size: 14px; }
+@media (max-width: 760px) {
+  .record-actions { grid-row: 4; }
+}
