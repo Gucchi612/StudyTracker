@@ -13,10 +13,19 @@
   <p class="alert alert-warning" role="alert" th:if="${notice}" th:text="${notice}"></p>
   <article class="panel padded">
     <h2 class="identity"><strong th:text="${item.name}"></strong><small th:text="|（ID ${item.id}・試験予定日 ${item.examDate}）|"></small></h2>
+    <section class="study-summary" aria-label="学習進捗">
+      <div>累計<strong th:text="${detail.totals.totalTime()}"></strong></div>
+      <div>今週<strong th:text="${detail.totals.weekTime()}"></strong></div>
+      <div>今月<strong th:text="${detail.totals.monthTime()}"></strong></div>
+      <div>達成率<strong th:text="|${detail.percentage}%|"></strong></div>
+    </section>
     <dl>
       <dt>目標学習時間</dt><dd th:text="${item.targetTime}"></dd>
       <dt>学習ステータス</dt><dd><span th:replace="~{common :: status(${item.status})}"></span></dd>
       <dt>試験結果</dt><dd th:text="${item.result}"></dd>
+      <th:block th:if="${detail.awaitingExam}">
+        <dt>試験まで</dt><dd th:text="${detail.examInfo}"></dd>
+      </th:block>
     </dl>
     <div class="actions flex-wrap gap-2">
       <a class="btn btn-light" th:href="@{/study-records(certificationId=${item.id})}">学習記録一覧</a>

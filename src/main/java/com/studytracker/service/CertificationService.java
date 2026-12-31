@@ -1,18 +1,30 @@
 package com.studytracker.service;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Optional;
 
 import com.studytracker.dto.CertificationView;
+import com.studytracker.dto.StudyTotals;
 import com.studytracker.entity.Certification;
+import com.studytracker.entity.ExamResult;
 import com.studytracker.form.CertificationForm;
 import com.studytracker.repository.CertificationRepository;
 import com.studytracker.repository.StudyRecordRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -20,8 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class CertificationService {
     private final CertificationRepository repository;
     private final StudyRecordRepository records;
+    private final Clock clock;
 
-    public CertificationService(CertificationRepository repository, StudyRecordRepository records) {
+    public CertificationService(CertificationRepository repository, StudyRecordRepository records, Clock clock) {
+        this.clock = clock.withZone(ZoneId.of("Asia/Tokyo"));
         this.records = records;
         this.repository = repository;
     }
@@ -83,6 +97,47 @@ public class CertificationService {
             throw ex;
         }
         return Deletion.DELETED;
+    }
+
+    public record Detail(CertificationView item, StudyTotals totals, BigInteger percentage, String examInfo,
+                         boolean awaitingExam) {}
+
+    // 目標時間と実績を同じスナップショットから取得する。
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<Detail> detail(long id) {
+        LocalDate today = LocalDate.now(clock);
+        return repository.findById(id).map(item -> {
+            StudyTotals totals = totals(id, today);
+            return new Detail(CertificationView.from(item), totals,
+                    percentage(totals.total(), item.getTargetMinutes()),
+                    examInfo(item.getResult(), item.getExamDate(), today), item.getResult() == ExamResult.NOT_TAKEN);
+        });
+    }
+
+    public StudyTotals overallTotals() {
+        return totals(null, LocalDate.now(clock));
+    }
+
+    private StudyTotals totals(Long id, LocalDate today) {
+        LocalDate monday = today.with(DayOfWeek.MONDAY);
+        LocalDate sunday = monday.plusDays(6);
+        LocalDate first = today.withDayOfMonth(1);
+        LocalDate last = today.with(TemporalAdjusters.lastDayOfMonth());
+        return id == null ? records.totalsForAll(monday, sunday, first, last)
+                : records.totalsFor(id, monday, sunday, first, last);
+    }
+
+    static BigInteger percentage(long minutes, int target) {
+        return BigDecimal.valueOf(minutes).movePointRight(2)
+                .divide(BigDecimal.valueOf(target), 0, RoundingMode.HALF_UP).toBigIntegerExact();
+    }
+
+    static String examInfo(ExamResult result, LocalDate date, LocalDate today) {
+        if (result != ExamResult.NOT_TAKEN) return result.getLabel();
+        if (date == null) return "未設定";
+        if (date.isBefore(today)) return "試験予定日経過";
+        if (date.equals(today)) return "試験当日";
+        return "残り" + ChronoUnit.DAYS.between(today, date) + "日";
     }
 
     public List<CertificationView> list() {

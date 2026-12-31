@@ -128,13 +128,14 @@ public class CertificationController {
         if (key == null) {
             return missing(redirect);
         }
-        var item = service.find(key);
-        if (item.isEmpty()) {
+        var detail = service.detail(key);
+        if (detail.isEmpty()) {
             return missing(redirect);
         }
-        model.addAttribute("item", item.get());
+        model.addAttribute("detail", detail.get());
+        model.addAttribute("item", detail.get().item());
         model.addAttribute("deleteToken", confirmations.issue(
-                DeleteConfirmations.Kind.CERTIFICATION, key, item.get().updatedAt()));
+                DeleteConfirmations.Kind.CERTIFICATION, key, detail.get().item().updatedAt()));
         return "certifications/detail";
     }
 

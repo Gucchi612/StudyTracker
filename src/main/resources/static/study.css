@@ -92,3 +92,21 @@ label { display: block; font-weight: 600; margin-bottom: 7px; }
 @media (max-width: 760px) {
   .record-actions { grid-row: 4; }
 }
+
+.study-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+  padding: 18px;
+  background: #e8f7f2;
+  border-radius: 12px;
+  color: #25595b;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.study-summary strong { display: block; margin-top: 4px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.study-summary div:last-child strong { color: #07695f; }
+@media (max-width: 760px) {
+  .study-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

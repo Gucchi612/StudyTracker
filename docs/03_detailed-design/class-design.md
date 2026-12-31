@@ -21,3 +21,6 @@ StudyRecordController は登録と編集の入力検証・画面を共用し、�
 
 ## 反復5（F-005）
 DeleteConfirmations は反復4のセッション管理を共通化し、資格と記録を種別・ID・更新日時で区別する。CertificationController は確認値と遷移を扱い、CertificationService は資格のロック取得、StudyRecordRepository による子の存在確認、削除と外部キー違反の変換を担当する。
+
+## 反復6（F-002・003・010・011）
+CertificationService は Clock からJSTの基準日を決め、期間・達成率・試験表示を計算する。StudyRecordRepository は資格別または全体の3合計を StudyTotals（long 分）で返す。詳細用 Detail は既存の資格表示と集計結果をまとめる。一覧は既存の資格照会のみとする。

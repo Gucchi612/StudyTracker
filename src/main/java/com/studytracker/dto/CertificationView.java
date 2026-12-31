@@ -18,7 +18,7 @@ public record CertificationView(long id, String name, String examDate, String ta
         return name + "（ID " + id + "・試験予定日 " + examDate + "）";
     }
 
-    static String formatMinutes(int minutes) {
+    static String formatMinutes(long minutes) {
         if (minutes < 60) {
             return minutes + "分";
         }
