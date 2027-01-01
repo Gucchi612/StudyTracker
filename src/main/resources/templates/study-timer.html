@@ -14,9 +14,9 @@
     <fieldset id="settings" disabled>
       <legend class="visually-hidden">計測設定</legend>
       <div class="timer-fields">
-        <label>対象資格<select id="owner" class="form-select"><option value="">選択してください</option>
-          <option th:each="item : ${options}" th:value="${item.id}" th:text="${item.label()}"></option>
-        </select></label>
+        <label>対象資格<span class="icon-select"><img th:replace="~{common :: icon(${null},40)}"><select id="owner" class="form-select"><option value="">選択してください</option>
+          <option th:each="item : ${options}" th:data-icon="${item.icon}" th:value="${item.id}" th:text="${item.label()}"></option>
+        </select></span></label>
         <label>学習方法<select id="category" class="form-select"><option value="">選択してください</option>
           <option th:each="item : ${categories}" th:value="${item.name()}" th:text="${item.label}"></option>
         </select></label>

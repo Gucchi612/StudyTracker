@@ -31,7 +31,7 @@
     <article class="record" th:each="item : ${records.content}">
       <div><strong th:text="${item.studyDate}"></strong><small class="d-block" th:text="|記録ID ${item.id}|"></small></div>
       <div class="record-body">
-        <a th:href="@{/certifications/{id}(id=${item.certification.id})}" th:text="${item.certification.label()}"></a>
+        <a th:href="@{/certifications/{id}(id=${item.certification.id})}"><img th:replace="~{common :: icon(${item.certification},32)}"><span th:text="${item.certification.label()}"></span></a>
         <p class="record-memo" th:if="${!#strings.isEmpty(item.memo)}" th:text="${item.memo}"></p>
       </div>
       <span class="status" th:text="${item.category}"></span>

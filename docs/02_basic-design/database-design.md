@@ -52,6 +52,7 @@ PostgreSQLで資格と学習記録を分離。必須の親子関係を外部キ�
 |---|---|---|---|
 | TBL-001 | 資格情報 | certifications | 受験単位の目標・状態・結果 |
 | TBL-002 | 学習記録 | study_records | 1回分の実績 |
+| TBL-003 | 資格アイコン | certification_icons | 設定時のみ1件 |
 
 Flywayの履歴はDBごとの管理情報で業務表数に含めない。
 
@@ -59,6 +60,11 @@ Flywayの履歴はDBごとの管理情報で業務表数に含めない。
 
 ```mermaid
 erDiagram
+    certifications ||--o| certification_icons : "親削除時に連動削除"
+    certification_icons {
+        bigint certification_id PK,FK
+        bytea image_data
+    }
     certifications ||--o{ study_records : "所属固定・記録ありは親削除不可"
     certifications {
         bigint id PK
@@ -254,3 +260,6 @@ BD-REV-022の横断確認では、AC-030・034の拒否前後でTBL-001・002と
 | 2026-12-19 | 0.1 | 基本設計レビュー用初稿を作成 |
 | 2026-12-27 | 0.2 | 権限・制約・監査・集計・復元設計を改訂 |
 | 2026-12-30 | 0.2 | 開発者が正式承認（設計変更なし） |
+
+## TBL-003 study.certification_icons（CR-003）
+V3で追加。certification_id はBIGINTの主キー兼TBL-001.idへの外部キー（ON DELETE CASCADE）。image_data はBYTEA NOT NULL、1〜524288バイト。未設定時は行なし。移行ロールが所有し、通常ロールは4種のDMLのみ。TBL-002のRESTRICTを維持。

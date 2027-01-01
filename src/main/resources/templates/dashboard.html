@@ -66,7 +66,7 @@
       <p th:if="${d.count == 0}">この日の学習記録はありません。</p>
       <article class="daily-record" th:each="entry : ${d.records}">
         <small th:text="|記録ID ${entry.id}|"></small>
-        <strong th:text="${entry.certification.label()}"></strong>
+        <strong><img th:replace="~{common :: icon(${entry.certification},24)}"><span th:text="${entry.certification.label()}"></span></strong>
         <span th:text="${entry.category}"></span>
         <strong th:text="${entry.duration}"></strong>
         <p class="record-memo" th:if="${!#strings.isEmpty(entry.memo)}" th:text="${entry.memo}"></p>
@@ -94,7 +94,7 @@
       </div>
       <a class="row-grid entry dashboard-row" th:each="row : ${dashboard.items}"
          th:with="item=${row.item}" th:href="@{/certifications/{id}(id=${item.id})}">
-        <span class="identity"><strong th:text="${item.name}"></strong><small th:text="|（ID ${item.id}・試験予定日 ${item.examDate}）|"></small></span>
+        <span class="identity"><img th:replace="~{common :: icon(${item},40)}"><strong th:text="${item.displayName()}"></strong><small th:text="|（試験予定日 ${item.examDate}）|"></small></span>
         <span class="achievement">
           <span class="mobile-label">達成率 </span><strong th:text="|${row.percentage}%|"></strong>
           <small th:if="${row.totals.total == 0}">記録なし</small>

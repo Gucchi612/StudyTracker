@@ -5,7 +5,9 @@
 <header th:replace="~{common :: header}"></header>
 <main class="wrap narrow">
   <h1>処理できませんでした</h1>
-  <p th:text="${status == 403} ? '画面を開き直して、もう一度操作してください。' : '資格一覧に戻り、再度お試しください。'"></p>
+  <p th:if="${notice}" th:text="${notice}"></p>
+  <p th:if="${notice == null and status == 413}">画像は2MiB以内にしてください。画面に戻って選択し直してください。</p>
+  <p th:if="${notice == null and status != 413}" th:text="${status == 403} ? '画面を開き直して、もう一度操作してください。' : '資格一覧に戻り、再度お試しください。'"></p>
   <a th:href="@{/certifications}">資格一覧へ戻る</a>
 </main>
 </body>

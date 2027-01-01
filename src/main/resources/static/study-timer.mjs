@@ -73,6 +73,7 @@ function render(s) {
         $("sound").checked = s.sound;
         $("list").href = list(s.config.owner);
     }
+    $("owner").dispatchEvent(new Event("change"));
     $("reset").hidden = true;
     $("settings").disabled = !!s;
     $("pomo").hidden = mode() !== "pomo";
@@ -96,7 +97,7 @@ function render(s) {
     for (const [key,value] of [["minutes",s?.duration],["memo",s?.memo]]) {
         if ($(key).value !== (value ?? "")) $(key).value = value ?? "";
     }
-    if (s && !$("owner").value) message("資格ID " + s.config.owner + " を選択できません。再読み込みし、削除済みなら結果を控えて手動登録してください。");
+    if (s && !$("owner").value) message("保存された資格を選択できません。再読み込みし、削除済みなら結果を控えて手動登録してください。");
     else if (result && !s.total) message("計測時間が0秒のため登録できません。");
     else if (recovery) message("時計の変更を検知しました。確定済みの時間をご確認ください。");
     paint(Date.now());

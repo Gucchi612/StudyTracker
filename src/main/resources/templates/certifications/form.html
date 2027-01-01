@@ -5,10 +5,26 @@
 <header th:replace="~{common :: header}"></header>
 <main class="wrap narrow">
   <h1><span th:text="${editId != null ? '資格編集' : '資格登録'}"></span>
-    <span class="count" th:if="${editId != null}" th:text="|ID ${editId}|"></span>
+    <span class="count" th:if="${editing != null}" th:text="${editing.label()}"></span>
   </h1>
   <p th:unless="${issues.isEmpty()}" class="alert alert-danger" role="alert">入力内容に誤りがあります。各項目のメッセージをご確認ください。</p>
-  <form class="panel padded" th:action="${editId != null} ? @{/certifications/{id}/edit(id=${editId})} : @{/certifications}" method="post" novalidate>
+  <form class="panel padded" th:action="${editId != null} ? @{/certifications/{id}/edit(id=${editId})} : @{/certifications}" method="post" enctype="multipart/form-data" novalidate>
+    <div class="field">
+      <label for="icon">資格アイコン <small>任意</small></label>
+      <div class="icon-picker">
+        <img th:replace="~{common :: icon(${editing},80)}">
+        <div class="flex-grow-1">
+          <input type="file" id="icon" name="icon" class="form-control" accept=".jpg,.jpeg,.png" aria-describedby="icon-info">
+          <small id="icon-info">JPEG・PNG、2MiB以内。各辺4096px・1600万画素まで</small>
+          <button type="button" id="reset-icon" class="btn btn-link p-0" hidden>選択を取り消す</button>
+        </div>
+      </div>
+      <label th:if="${editing != null and editing.icon}" class="mt-2">
+        <input type="checkbox" name="removeIcon" value="true"> 現在のアイコンを削除する
+      </label>
+      <div class="invalid-feedback d-block" role="alert" id="icon-error" th:text="${issues['icon']}"></div>
+      <small th:unless="${issues.isEmpty()}">画像を変更する場合は再度選択してください。</small>
+    </div>
     <div class="field">
       <label for="name">資格名 <span class="required">必須</span></label>
       <input type="text" placeholder="例　基本情報技術者試験" id="name" name="name" required

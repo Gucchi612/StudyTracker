@@ -8,6 +8,13 @@ import java.util.stream.Stream;
 
 import javax.sql.DataSource;
 
+import com.studytracker.form.CertificationForm;
+import com.studytracker.service.CertificationIconService.Change;
+import com.studytracker.service.CertificationService;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.annotation.Propagation;
+
 import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -50,8 +57,12 @@ class CertificationIntegrationTest {
 
     @BeforeEach
     void verifyTestConnection() throws Exception {
-        CheckedDataSource.verify(DataSourceUtils.getConnection(source),
-                "studytracker_test", "studytracker_test_app");
+        var connection = DataSourceUtils.getConnection(source);
+        try {
+            CheckedDataSource.verify(connection, "studytracker_test", "studytracker_test_app");
+        } finally {
+            DataSourceUtils.releaseConnection(connection, source);
+        }
     }
 
     private MultiValueMap<String, String> fields() {
@@ -115,12 +126,14 @@ class CertificationIntegrationTest {
         form.set("targetMinutes", "1500");
         long second = register(form);
         assertTrue(first < second);
+        flushChanges();
         String page = mvc.perform(get(PATH)).andExpect(status().isOk())
                 .andExpect(content().string(containsString("1時間30分")))
                 .andExpect(content().string(containsString("25時間")))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        String firstLabel = "ID " + first + "・試験予定日 2000/02/29";
-        String secondLabel = "ID " + second + "・試験予定日 2000/02/29";
+        String firstLabel = "資格A（1）（試験予定日 2000/02/29）";
+        String secondLabel = "資格A（2）（試験予定日 2000/02/29）";
+        assertFalse(page.contains("ID " + first));
         assertTrue(page.contains(firstLabel) && page.indexOf(firstLabel) < page.indexOf(secondLabel));
         mvc.perform(get(PATH + "/" + first)).andExpect(status().isOk())
                 .andExpect(content().string(containsString(firstLabel)))
@@ -270,7 +283,7 @@ class CertificationIntegrationTest {
             mvc.perform(get(path)).andExpect(content().string(containsString("href=\"" + editPath(id) + "\"")));
         }
         mvc.perform(get(editPath(id))).andExpect(status().isOk())
-                .andExpect(content().string(containsString("ID " + id)))
+                .andExpect(content().string(not(containsString("ID " + id))))
                 .andExpect(content().string(containsString("action=\"" + editPath(id) + "\"")))
                 .andExpect(content().string(containsString("name=\"_csrf\"")))
                 .andExpect(content().string(not(containsString("name=\"id\""))))
@@ -445,10 +458,11 @@ class CertificationIntegrationTest {
 
     private String deletionToken(long id, MockHttpSession session) throws Exception {
         flushChanges();
+        String suffix = snapshot().size() > 1 ? "（1）" : "";
         var result = mvc.perform(get(PATH + "/" + id).session(session))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("action=\"" + deletePath(id) + "\"")))
-                .andExpect(content().string(containsString("data-target=\"資格A（ID " + id + "・試験予定日 未設定）\"")))
+                .andExpect(content().string(containsString("data-target=\"資格A" + suffix + "（試験予定日 未設定）\"")))
                 .andExpect(content().string(not(containsString("name=\"confirmation\""))))
                 .andReturn();
         String token = (String) result.getModelAndView().getModel().get("deleteToken");
@@ -578,5 +592,76 @@ class CertificationIntegrationTest {
         mvc.perform(post(PATH + "/" + id + "/delete").with(csrf()))
                 .andExpect(redirectedUrl(PATH)).andExpect(flash().attribute("notice", "資格が見つかりません"));
         assertEquals(before, allRows());
+    }
+
+    @Test
+    void iconLifecycle() throws Exception {
+        byte[] png;
+        try (var resource = getClass().getResourceAsStream("/static/images/default-certification.png")) {
+            assertNotNull(resource);
+            png = resource.readAllBytes();
+        }
+        var file = new MockMultipartFile("icon", "book.png", "image/png", png);
+        var session = new MockHttpSession();
+        var response = mvc.perform(multipart(PATH).file(file).params(fields()).with(csrf()))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse();
+        String path = response.getRedirectedUrl();
+        long id = Long.parseLong(path.substring(PATH.length() + 1));
+        String url = path + "/icon";
+        flushChanges();
+        var saved = mvc.perform(get(url)).andExpect(status().isOk())
+                .andExpect(content().contentType("image/png")).andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Cache-Control", containsString("no-cache")))
+                .andReturn().getResponse().getContentAsByteArray();
+        var before = snapshot();
+        for (var request : List.of(multipart(editPath(id)).file(file), multipart(editPath(id)))) {
+            mvc.perform(request.params(fields()).with(csrf())).andExpect(status().is3xxRedirection());
+            flushChanges();
+            assertEquals(before, snapshot());
+            mvc.perform(get(url)).andExpect(content().bytes(saved));
+        }
+        mvc.perform(multipart(editPath(id)).file(file).params(fields())).andExpect(status().isForbidden());
+        mvc.perform(multipart(editPath(id)).file(file).params(fields()).with(csrf().useInvalidToken()))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart(PATH).file(file).params(fields())).andExpect(status().isForbidden());
+        mvc.perform(multipart(PATH).file(file).params(fields()).with(csrf().useInvalidToken()))
+                .andExpect(status().isForbidden());
+        mvc.perform(multipart(editPath(id)).file(file).params(fields()).param("removeIcon", "true").with(csrf()))
+                .andExpect(content().string(containsString("同時に指定できません")));
+        var invalid = fields();
+        invalid.set("name", "");
+        mvc.perform(multipart(editPath(id)).file(file).params(invalid).with(csrf())).andExpect(view().name("certifications/form"));
+        mvc.perform(multipart(PATH).file(file).params(invalid).with(csrf())).andExpect(view().name("certifications/form"));
+        mvc.perform(multipart(editPath(id)).file("icon", new byte[]{1}).params(fields()).with(csrf()))
+                .andExpect(view().name("certifications/form"));
+        flushChanges();
+        assertEquals(before, snapshot());
+        mvc.perform(get(url)).andExpect(content().bytes(saved));
+        String stale = deletionToken(id, session);
+        mvc.perform(multipart(editPath(id)).params(fields()).param("removeIcon", "true").with(csrf()))
+                .andExpect(status().is3xxRedirection());
+        flushChanges();
+        assertNotEquals(before, snapshot());
+        mvc.perform(get(url)).andExpect(redirectedUrl("/images/default-certification.png"));
+        mvc.perform(post(deletePath(id)).session(session).param("confirmation", stale).with(csrf()))
+                .andExpect(flash().attribute("notice", "削除の確認が必要です"));
+        mvc.perform(multipart(editPath(id)).file(file).params(fields()).with(csrf())).andExpect(status().is3xxRedirection());
+        flushChanges();
+        mvc.perform(get(url)).andExpect(content().bytes(saved));
+        jdbc.update("delete from study.certifications where id=?", id);
+        assertEquals(0, jdbc.queryForObject("select count(*) from study.certification_icons where certification_id=?", Integer.class, id));
+        mvc.perform(get(url)).andExpect(status().isNotFound());
+        mvc.perform(multipart(editPath(id)).file(file).params(fields()).with(csrf()))
+                .andExpect(flash().attribute("notice", "資格が見つかりません"));
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void iconConstraintRollsBackParent(@Autowired CertificationService service) {
+        var before = snapshot();
+        var form = new CertificationForm("画像保存失敗", "", "90", "NOT_STARTED", "NOT_TAKEN");
+        var invalid = new Change(new byte[524289], false);
+        assertThrows(DataIntegrityViolationException.class, () -> service.register(form, invalid));
+        assertEquals(before, snapshot());
     }
 }

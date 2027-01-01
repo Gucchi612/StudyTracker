@@ -12,7 +12,7 @@
   <p class="alert alert-success" role="status" th:if="${success}" th:text="${success}"></p>
   <p class="alert alert-warning" role="alert" th:if="${notice}" th:text="${notice}"></p>
   <article class="panel padded">
-    <h2 class="identity"><strong th:text="${item.name}"></strong><small th:text="|（ID ${item.id}・試験予定日 ${item.examDate}）|"></small></h2>
+    <h2 class="identity" th:aria-label="${item.label()}"><img th:replace="~{common :: icon(${item},64)}"><strong th:text="${item.displayName()}"></strong><small th:text="|（試験予定日 ${item.examDate}）|"></small></h2>
     <section class="study-summary" aria-label="学習進捗">
       <div>累計<strong th:text="${detail.totals.totalTime()}"></strong></div>
       <div>今週<strong th:text="${detail.totals.weekTime()}"></strong></div>

@@ -10,6 +10,7 @@ import com.studytracker.dto.CalendarQuery;
 import com.studytracker.dto.StudyCalendarView;
 import com.studytracker.form.StudyRecordForm;
 import com.studytracker.repository.CertificationRepository;
+import com.studytracker.repository.CertificationIconRepository;
 import com.studytracker.repository.StudyRecordRepository;
 import com.studytracker.service.CertificationService;
 import com.studytracker.service.StudyRecordService;
@@ -43,6 +44,7 @@ class StudyCalendarIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired EntityManager em;
     @Autowired CertificationRepository certifications;
+    @Autowired CertificationIconRepository icons;
     @Autowired StudyRecordRepository records;
     @Autowired StudyRecordService writer;
 
@@ -89,7 +91,7 @@ class StudyCalendarIntegrationTest {
     void jstNewYear() {
         for (int second : new int[]{-1, 0}) {
             var clock = Clock.fixed(Instant.parse("2024-12-31T15:00:00Z").plusSeconds(second), ZoneOffset.UTC);
-            var reader = new CertificationService(certifications, records, clock);
+            var reader = new CertificationService(certifications, records, icons, clock);
             var calendar = reader.dashboard(new CalendarQuery(null, null, null, null)).calendar();
             assertEquals(YearMonth.of(2025, 1).plusMonths(second), calendar.month());
             assertNull(calendar.next());
@@ -121,7 +123,7 @@ class StudyCalendarIntegrationTest {
         assertEquals(1600, filtered.cells().stream().filter(StudyCalendarView.Day::selected).findFirst().orElseThrow().minutes());
         var result = mvc.perform(selected().param("certificationId", "" + id)).andReturn();
         String html = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-        assertTrue(html.contains("&lt;同名&gt;（ID " + id));
+        assertTrue(html.contains("&lt;同名&gt;（1）（試験予定日 未設定）"));
         assertTrue(html.contains("&lt;script&gt;危険&lt;/script&gt;"));
         assertFalse(html.contains("<script>危険"));
         assertTrue(html.contains("2024/02/29（木） 26時間40分"));

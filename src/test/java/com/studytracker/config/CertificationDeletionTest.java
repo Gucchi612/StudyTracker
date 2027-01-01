@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 
 import com.studytracker.controller.DeleteConfirmations;
 import com.studytracker.form.CertificationForm;
+import com.studytracker.service.CertificationIconService.Change;
 import com.studytracker.form.StudyRecordForm;
 import com.studytracker.repository.StudyRecordRepository;
 import com.studytracker.service.CertificationService;
@@ -64,7 +65,7 @@ class CertificationDeletionTest {
         // 別トランザクションにも見えるよう、このテスト専用の資格だけを確定する。
         id = transaction.execute(status -> {
             verifyConnection();
-            return certifications.register(new CertificationForm(name, "", "100", "IN_PROGRESS", "NOT_TAKEN"));
+            return certifications.register(new CertificationForm(name, "", "100", "IN_PROGRESS", "NOT_TAKEN"), new Change(null, false));
         });
         updatedAt = certifications.find(id).orElseThrow().updatedAt();
         form = new StudyRecordForm(Long.toString(id), "2024-03-01", "40", name, "PRACTICE");

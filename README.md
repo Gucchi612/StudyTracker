@@ -20,7 +20,7 @@ StudyTrackerは、個人のPCで資格ごとの学習時間と試験予定を管
 
 ## 構成と検証バージョン
 
-ブラウザ → Spring MVCのController → Service（業務処理・トランザクション）→ Repository → Docker Compose上のPostgreSQL。Javaはホストで実行し、ThymeleafがHTMLを生成する。Bootstrapはローカル配信。Flywayが資格・学習記録の2表を管理し、Hibernateが起動時に検証する。
+ブラウザ → Spring MVCのController → Service（業務処理・トランザクション）→ Repository → Docker Compose上のPostgreSQL。Javaはホストで実行し、ThymeleafがHTMLを生成する。Bootstrapはローカル配信。Flywayが資格・学習記録・資格アイコンの3表を管理し、HibernateがEntityを起動時に検証する。
 
 - Java 21、Spring Boot 4.1.3、Spring Security 7.1.3、Thymeleaf 3.1.7.RELEASE、Bootstrap 5.3.8
 - Spring Data JPA 4.1.3、Hibernate 7.4.15.Final、Flyway 12.4.0、PostgreSQL 17.12
@@ -48,7 +48,7 @@ StudyTrackerは、個人のPCで資格ごとの学習時間と試験予定を管
 
 1. Docker Desktopを起動し、下記でローカルのDockerエンジンとJDKを確認する。プロジェクト内JDKがなければインストール済みのJDK 21をこのシェルで選ぶ。Javaが21以外、Dockerがリモート、ポートが他プロジェクトで使用中の場合は開始しない。
 2. **新規環境のみ**、`.env` も既存のStudyTracker用Volumeもないと確認して `./scripts/init-env` を1回実行する。Git除外済みの `.env` を権限600で作成する。既存Volumeがあれば元の設定を使用し、紛失時は再生成せず復旧を依頼する。
-3. 通常起動の手順へ進む。空のデータ領域の初回のみ `docker/init.sql` が両DB、4ロール、スキーマを準備する。既存Volumeでは再実行されない。アプリ起動時は通常・移行の両接続を確認後、Flywayがその環境の未適用分を適用し、Hibernateがスキーマを検証する。適用済みV1・V2は変更しない。
+3. 通常起動の手順へ進む。空のデータ領域の初回のみ `docker/init.sql` が両DB、4ロール、スキーマを準備する。既存Volumeでは再実行されない。アプリ起動時は通常・移行の両接続を確認後、Flywayがその環境の未適用分を適用し、Hibernateがスキーマを検証する。適用済みV1〜V3は変更しない。
 
 ```sh
 docker context show
@@ -124,12 +124,20 @@ os.execve(java, [java, '-jar', 'target/studytracker-1.2.0.jar'], env)
 PYTHON
 ```
 
+## ナビゲーションと資格アイコン（CR-003）
+
+右上のメニューは×、背景、Escで閉じる。同じ資格名と試験予定日（未設定を含む）の組み合わせが複数あるときだけ登録順の連番が付く。連番は変更・削除で変わる場合がある。
+
+資格登録・編集で任意のJPEGまたはPNG（2MiB以内、幅と高さが各4096px以内、1600万画素以下）を選ぶとプレビューできる。保存時に最大256×256pxのPNGに変換し、原本は残さない。編集時に選択しなければ維持し、「現在のアイコンを削除する」を選び更新すると共通画像に戻る。エラー後は画像を選択し直す。
+
+V2からの更新前には旧版READMEの手順で退避と隔離復元を確認する。以下の退避手順はV3適用後用。
+
 ## 資格登録・一覧・詳細・編集（反復1〜2）
 
 1. [トップ](http://127.0.0.1:8080/)の共通ナビゲーションから資格一覧（`GET /certifications`）へ進む。ID昇順で全件表示する。
 2. 「資格を登録」（`GET /certifications/new`）で資格名・目標学習時間を入力する。予定日は任意。状態は未着手、結果は未受験から変更できる。
-3. 「登録する」（`POST /certifications`）で詳細（`GET /certifications/{id}`）へ移動する。90分なら「1時間30分」と表示される。「資格一覧へ戻る」で同じIDを確認する。
-4. 一覧の「編集」または詳細の「資格を編集」から `GET /certifications/{id}/edit` を開く。IDを確認して5項目を編集し、「更新する」で同じURLにPOSTする。更新後は詳細に戻る。「キャンセル」は変更を保存せず詳細へ戻る。
+3. 「登録する」（`POST /certifications`）で詳細（`GET /certifications/{id}`）へ移動する。90分なら「1時間30分」と表示される。「資格一覧へ戻る」で同じ資格を確認する。
+4. 一覧の「編集」または詳細の「資格を編集」から `GET /certifications/{id}/edit` を開く。資格名と予定日を確認して各項目を編集し、「更新する」で同じURLにPOSTする。更新後は詳細に戻る。「キャンセル」は変更を保存せず詳細へ戻る。
 
 通常起動では開発DBに保存される。削除の確認には[テスト用JARの起動手順](#jarの起動テスト用)を使う。一覧の資格名から詳細を開くと、進捗と試験情報を確認できる。
 
@@ -154,14 +162,14 @@ PYTHON
 ### 資格削除の確認
 
 1. 起動ログのプロファイルが `test` であることを確認し、[資格一覧](http://127.0.0.1:8080/certifications)から検証用資格を新規登録する。以降はそのIDだけを操作する。
-2. 詳細の「資格を削除」で資格名・ID・試験予定日を確認する。取り消して再読込し、資格が残ることを確認する。
+2. 詳細の「資格を削除」で資格名・重複時の連番・試験予定日を確認する。取り消して再読込し、資格が残ることを確認する。
 3. その資格に記録を1件登録し、詳細で資格削除を承諾する。「学習記録があるため削除できません」と表示され、資格と記録が残ることを確認する。
-4. 学習記録一覧でその記録だけを削除し、再び詳細で資格削除を承諾する。一覧で成功通知と対象IDの消失を確認する。Ctrl+Cでアプリを止める。
+4. 学習記録一覧でその記録だけを削除し、再び詳細で資格削除を承諾する。一覧で成功通知と対象資格の消失を確認する。Ctrl+Cでアプリを止める。
 
 ## 月間学習カレンダー（F-013、v1.1.0で追加）
 
 1. ダッシュボードの全資格サマリーの下に、日本時間の今月が表示される。左右の矢印で月を移動し、「今月」で戻る。未来日は選択できない。
-2. 資格名とIDを確認して「絞り込む」を押す。「すべての資格」で解除する。選択した月と資格の学習日数・時間はカレンダー内に表示され、上のサマリーと下の資格別進捗は変わらない。
+2. 資格名・予定日・重複時の連番を確認して「絞り込む」を押す。「すべての資格」で解除する。選択した月と資格の学習日数・時間はカレンダー内に表示され、上のサマリーと下の資格別進捗は変わらない。
 3. 日付にポインターを合わせるかTabで移動すると、曜日と合計時間を確認できる。クリック、Enter、タップで下に明細が開く。記録IDの降順で50件ずつ表示し、合計は全ページ分。別の日を選ぶと先頭ページに戻り、月・資格の変更で閉じる。
 
 ## 資格別の進捗と試験情報（反復6）
@@ -169,7 +177,7 @@ PYTHON
 [起動手順](#jarの起動テスト用)に従ってテスト用JARを起動し、検証用資格だけで確認する。
 
 1. 目標120分、試験予定日を明日、未受験で登録する。詳細で累計・今週・今月が各0分、達成率0%、残り1日を確認する。
-2. 今日の記録を60分登録し、資格一覧から同じIDを開く。各1時間、50%になる。目標を90分に編集すると67%になる。
+2. 今日の記録を60分登録し、資格一覧から同じ資格を開く。各1時間、50%になる。目標を90分に編集すると67%になる。
 3. 試験結果を合格にすると残り日数に代わって合格を表示する。未受験に戻すと日付で再判定する。
 4. 記録を今週にも今月にも含まれない過去の日付に移し、108分に編集する。累計1時間48分、今週・今月は0分、120%になる。記録を削除すると各0分、0%に戻る。検証用資格を削除して停止する。
 
@@ -177,12 +185,12 @@ PYTHON
 
 ## ダッシュボード（反復7）
 
-[トップ](http://127.0.0.1:8080/)は [ダッシュボード](http://127.0.0.1:8080/dashboard) に移動する。共通ナビゲーションから資格一覧・学習記録一覧・ダッシュボードを開ける。全資格の学習時間と資格ID順の進捗を表示する。各行から資格詳細に移動できる。
+[トップ](http://127.0.0.1:8080/)は [ダッシュボード](http://127.0.0.1:8080/dashboard) に移動する。共通ナビゲーションから資格一覧・学習記録一覧・ダッシュボード・学習タイマーを開ける。全資格の学習時間と資格ID順の進捗を表示する。各行から資格詳細に移動できる。
 
 動作確認には[テスト用JAR](#jarの起動テスト用)を使う。
 
-1. 資格0件なら全体各0分と資格登録案内を確認。「資格一覧へ」から目標120分の同名資格を2件登録し、IDと記録なし・0%を確認する。
-2. 今日の記録をそれぞれ60分・150分登録する。全体各3時間30分、各資格50%・125%を確認。行を開き、ID・達成率・試験状況を詳細と照合する。
+1. 資格0件なら全体各0分と資格登録案内を確認。「資格一覧へ」から目標120分の同名資格を2件登録し、識別連番と記録なし・0%を確認する。
+2. 今日の記録をそれぞれ60分・150分登録する。全体各3時間30分、各資格50%・125%を確認。行を開き、資格名・連番・達成率・試験状況を詳細と照合する。
 3. 記録の学習日や時間、資格の目標や試験結果を変更して再表示する。検証用の記録と資格のみを順に削除し、合計と表示行を確認する。
 
 ## 疎通確認・停止
@@ -220,8 +228,8 @@ source_sql() {
 }
 identity="select current_database(),current_user,session_user,current_setting('server_version_num')::int/10000"
 test "$(source_sql </dev/null -c "$identity")" = 'studytracker|studytracker_migration|studytracker_migration|17'
-test "$(source_sql </dev/null -c "select count(*) from pg_tables where schemaname='study' and tableowner=current_user and tablename in ('certifications','study_records','flyway_schema_history')")" = 3
-test "$(source_sql </dev/null -c "select count(*) from study.flyway_schema_history where version in ('1','2') and success")" = 2
+test "$(source_sql </dev/null -c "select count(*) from pg_tables where schemaname='study' and tableowner=current_user and tablename in ('certifications','study_records','certification_icons','flyway_schema_history')")" = 4
+test "$(source_sql </dev/null -c "select count(*) from study.flyway_schema_history where version in ('1','2','3') and success")" = 3
 test "$(source_sql </dev/null -c "select count(*) from study.flyway_schema_history where not success")" = 0
 test "$(source_sql </dev/null -c "select count(*) from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid()")" = 0
 source_sql </dev/null -c "select version,checksum,success from study.flyway_schema_history order by installed_rank"
@@ -229,7 +237,7 @@ docker exec "$src" pg_dump --version
 docker exec "$src" pg_restore --version
 ```
 
-V1・V2が成功、失敗行なし、両ツールは17系であることを確認。コンテナ内のローカルソケットを使用し `-w` でパスワード入力を禁止。認証失敗時は方式を緩めず中止する。移行ロールにはCONNECT、スキーマUSAGE、業務表・履歴・シーケンスの読取と表ロックに必要な権限があり、対象の所有者として退避する。通常ロールへの追加付与や初期構築管理者の常用はしない。
+V1〜V3が成功、失敗行なし、両ツールは17系であることを確認。コンテナ内のローカルソケットを使用し `-w` でパスワード入力を禁止。認証失敗時は方式を緩めず中止する。移行ロールにはCONNECT、スキーマUSAGE、業務表・履歴・シーケンスの読取と表ロックに必要な権限があり、対象の所有者として退避する。通常ロールへの追加付与や初期構築管理者の常用はしない。
 
 ### 2. 照合基準の作成
 
@@ -245,6 +253,9 @@ SELECT 'certifications',count(*),encode(sha256(convert_to(coalesce(json_agg(c OR
 FROM study.certifications c;
 SELECT 'study_records',count(*),encode(sha256(convert_to(coalesce(json_agg(r ORDER BY id)::text,'[]'),'UTF8')),'hex')
 FROM study.study_records r;
+SELECT 'icons', certification_id, encode(sha256(image_data),'hex') FROM study.certification_icons ORDER BY certification_id;
+SELECT 'icon_orphans',count(*) FROM study.certification_icons i LEFT JOIN study.certifications c
+ON c.id=i.certification_id WHERE c.id IS NULL;
 SELECT 'flyway',count(*),encode(sha256(convert_to(coalesce(json_agg(h ORDER BY installed_rank)::text,'[]'),'UTF8')),'hex')
 FROM study.flyway_schema_history h;
 SELECT 'schema',pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname='study';
@@ -284,7 +295,7 @@ docker exec "$src" pg_dump -w -U studytracker_migration -d studytracker -Fc -n s
   > "$backup_dir/$archive.partial"
 test -s "$backup_dir/$archive.partial"
 docker exec -i "$src" pg_restore --list < "$backup_dir/$archive.partial" > "$backup_dir/toc"
-for table in certifications study_records flyway_schema_history; do
+for table in certifications study_records certification_icons flyway_schema_history; do
   grep -q "TABLE DATA study $table " "$backup_dir/toc"
 done
 for seq in certifications_id_seq study_records_id_seq; do
@@ -399,7 +410,8 @@ def checked(name):
 if checked("before") != checked("restored"):
     raise SystemExit("復元照合不一致")
 PYTHON
-grep -qx 'orphans|0' "$backup_dir/restored"
+grep -qx 'icon_orphans|0' "$backup_dir/restored"
+grep -qx 'orphans|0'  "$backup_dir/restored"
 target_sql <<'SQL'
 SELECT version, checksum, success FROM study.flyway_schema_history ORDER BY installed_rank;
 SELECT conname, convalidated, pg_get_constraintdef(oid) FROM pg_constraint
@@ -415,9 +427,9 @@ SELECT has_schema_privilege('studytracker_app','study','USAGE'),
 SQL
 ```
 
-- 照合用Pythonの終了コード0（列挙値CHECKの配列全体・各要素への型変換は定義を固定して照合し、それ以外は全行一致）、孤児0件、V1・V2の成功とchecksum一致、主キー・CHECK・NOT NULL・IDENTITY・外部キーのON DELETE RESTRICT、IDX-003・004とFlyway索引を照合する。未検証の制約がないことも確認する。
-- 業務表・履歴・シーケンス・スキーマの所有者は移行ロール。通常ロールの表権限は業務2表のSELECT・INSERT・UPDATE・DELETEだけ。履歴への権限なし。最後の照会は `t|f|f`。DB管理者名・DB名とログイン可否は意図した差分。
-- `before` と `restored` の一致で全列・履歴・採番状態、資格ID別および全体の累計・週・月を確認。集計は退避時の固定JST日付、最終行は全体。次の試験は一致確認後の隔離先限定。元のDBでは採番を試さない。
+- 照合用Pythonの終了コード0（列挙値CHECKの配列全体・各要素への型変換は定義を固定して照合し、それ以外は全行一致）、孤児0件、V1〜V3の成功とchecksum一致、主キー・CHECK・NOT NULL・IDENTITY・記録のON DELETE RESTRICTと画像のON DELETE CASCADE、IDX-003・004とFlyway索引を照合する。未検証の制約がないことも確認する。
+- 業務表・履歴・シーケンス・スキーマの所有者は移行ロール。通常ロールの表権限は業務3表のSELECT・INSERT・UPDATE・DELETEだけ。履歴への権限なし。最後の照会は `t|f|f`。DB管理者名・DB名とログイン可否は意図した差分。
+- `before` と `restored` の一致で資格別画像のハッシュ・業務データ全列・履歴・採番状態、資格ID別および全体の累計・週・月を確認。集計は退避時の固定JST日付、最終行は全体。次の試験は一致確認後の隔離先限定。元のDBでは採番を試さない。
 
 ```bash
 test "$(target_sql </dev/null -c "$identity")" = 'studytracker_restore_check|restore_admin|restore_admin|17'
@@ -470,7 +482,7 @@ docker compose ps -a
 | Java版不一致 | `"$JAVA_HOME/bin/java" -version` と `./mvnw -v` で21を確認。スクリプトは `.local/jdk/Contents/Home` が優先。シェル限定で正しいJDKを選ぶ。 |
 | DB接続不備 | DBのhealthy、`.env` の存在・権限、対象6キーの不足、起動時の環境を確認。認証失敗なら初回生成時の秘密との一致を管理者に確認。既存Volumeに対して再生成しない。 |
 | 誤接続防止で拒否 | dev/testの単独指定、通常と移行のURL・ロール、実DB名・current_user・session_userを照合。localhost表記や追加URL引数、外部設定の上書きも確認。許可リスト・事前検証は維持。 |
-| Flyway失敗 | `docker compose exec -T db psql -Xw -U studytracker_migration -d studytracker -c 'SELECT version,checksum,success FROM study.flyway_schema_history ORDER BY installed_rank'` で確認。testならロールとDB名の両方をtest用にする。接続拒否・権限・履歴不一致・DDL失敗を分け、V1/V2の編集、履歴の直接更新、clean・repairを行わない。 |
+| Flyway失敗 | `docker compose exec -T db psql -Xw -U studytracker_migration -d studytracker -c 'SELECT version,checksum,success FROM study.flyway_schema_history ORDER BY installed_rank'` で確認。testならロールとDB名の両方をtest用にする。接続拒否・権限・履歴不一致・DDL失敗を分け、V1〜V3の編集、履歴の直接更新、clean・repairを行わない。 |
 | アプリ起動失敗 | 8080、JDK、JARの生成成功・ファイル名、プロファイル、最初の例外を確認。Flyway完了後のHibernate検証失敗はEntityと適用スキーマを照合。ddl-autoを変更しない。 |
 | 退避失敗 | 対象・所有者・アクセス権、空き容量、ツール版、更新停止、目録と照合結果を確認。不完全な世代は復元に使用せず直近の正常世代を保持。 |
 | 復元失敗 | ハッシュ、イメージID、tmpfs容量、DB名・空状態、所有者・ACLを確認。隔離先だけを識別して停止し、新しい検証環境で再試行。既存DBを復元先に切り替えない。 |
