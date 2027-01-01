@@ -1,6 +1,10 @@
 # 資格学習管理アプリ「StudyTracker」
 
-**現行正式リリース v1.3.1（2027-01-01）**
+**v1.4.0 正式リリース承認済み（2027-01-02、Gitタグ公開前）**
+
+v1.4.0では学習教材の管理、記録・タイマーの教材選択、教材別集計を利用できます。更新前に[DB移行とタイマーの注意点](#学習教材cr-004)を確認してください。[検証結果と公開前の照合](docs/04_test/test-results.md#v140-正式リリース承認)を参照してください。
+
+**公開済みの正式版 v1.3.1（2027-01-01）**
 
 GitHubに[注釈付きタグ v1.3.1](https://github.com/Gucchi612/StudyTracker/tree/v1.3.1)を公開。対象は[リリースコミット `0a32e4f`](https://github.com/Gucchi612/StudyTracker/commit/0a32e4f379425faa14c36c6063eeff6d505ebfc1)。GitHub Releasesでの公開・JAR配布は行っていない。
 
@@ -99,7 +103,7 @@ Composeプロジェクトは `studytracker`。両DBが同じNamed Volume `studyt
 | `./scripts/study test` | `./mvnw test` | test / studytracker_test | studytracker_test_app / studytracker_test_migration |
 | `./scripts/study package` | `./mvnw package`（テスト含む） | test / studytracker_test | 同上 |
 
-DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-1.3.1.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
+DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-1.4.0.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
 
 `scripts/study` はプロジェクト内JDKを優先し、`.env` から選択環境の通常・移行各3項目を読み込む。URLは `jdbc:postgresql://127.0.0.1:5432/<DB名>`。外部のSpring設定、Compose設定や同名環境変数で上書きしない。`.env` をシェルで実行しない。秘密を含む環境変数一覧、展開済みCompose設定、コンテナの全設定、トレースを表示・共有しない。
 
@@ -128,7 +132,7 @@ env['SPRING_PROFILES_ACTIVE'] = profile
 java = '.local/jdk/Contents/Home/bin/java'
 if not os.access(java, os.X_OK):
     java = os.path.join(os.environ['JAVA_HOME'], 'bin/java')
-os.execve(java, [java, '-jar', 'target/studytracker-1.3.1.jar'], env)
+os.execve(java, [java, '-jar', 'target/studytracker-1.4.0.jar'], env)
 PYTHON
 ```
 
@@ -138,9 +142,9 @@ PYTHON
 
 資格登録・編集で任意のJPEGまたはPNG（2MiB以内、幅と高さが各4096px以内、1600万画素以下）を選ぶとプレビューできる。保存時に最大256×256pxのPNGに変換し、原本は残さない。編集時に選択しなければ維持し、「現在のアイコンを削除する」を選び更新すると共通画像に戻る。エラー後は画像を選択し直す。
 
-## 学習教材（CR-004、開発中）
+## 学習教材（CR-004）
 
-この作業ツリーの初回起動でV4が適用される。V3環境は起動前に `git show v1.3.1:README.md` の手順で退避し、隔離復元と照合を行う。以下の退避手順はV4適用後用。正式リリース版と開発中のJARは同名になるため出力先を分ける。
+この作業ツリーの初回起動でV4が適用される。V3環境は起動前に `git show v1.3.1:README.md` の手順で退避し、隔離復元と照合を行う。以下の退避手順はV4適用後用。V4適用済みの環境では再適用しない。
 
 - 共通メニューの「学習教材」から資格ごとに教材を登録する。資格は変更不可。同一資格内の同名教材には連番が付く。資格詳細には最新5件を表示。教材名検索と絞り込みは併用できる。
 - 学習ステータスは手動で更新する。学習記録とタイマーの教材は任意。登録確認で選び直せる。教材詳細の集計と履歴にはその教材を指定した記録だけが入る。教材削除前に記録の指定を解除・変更し、資格削除前に記録と教材を整理する。
