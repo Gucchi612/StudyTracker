@@ -1,6 +1,8 @@
 # 資格学習管理アプリ「StudyTracker」
 
-**v1.3.1 正式リリース承認済み（2027-01-01、GitHub公開前）**
+**現行正式リリース v1.3.1（2027-01-01）**
+
+GitHubに[注釈付きタグ v1.3.1](https://github.com/Gucchi612/StudyTracker/tree/v1.3.1)を公開。対象は[リリースコミット `0a32e4f`](https://github.com/Gucchi612/StudyTracker/commit/0a32e4f379425faa14c36c6063eeff6d505ebfc1)。GitHub Releasesでの公開・JAR配布は行っていない。
 
 CR-003の公開タグ `v1.3.0` はMaven版が1.2.0のままのコミットを指すため、タグを維持してv1.3.1で版情報を補正した。業務機能・依存関係・DB定義に変更はなく、V3適用済みの環境では追加のDB移行は不要。[検証記録](docs/04_test/test-results.md#cr-003-補正候補版)を参照。
 
