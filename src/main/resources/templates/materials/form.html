@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{common :: head(${item == null ? '教材登録' : '教材編集'})}"></head>
+<body>
+<header th:replace="~{common :: header}"></header>
+<main class="wrap narrow">
+  <h1 class="mb-3" th:text="${item == null ? '教材登録' : '教材編集'}"></h1>
+  <p th:if="${notice}" role="alert" class="alert alert-warning" th:text="${notice}"></p>
+  <a th:if="${owners.empty}" href="/certifications/new">先に資格を登録してください。</a>
+  <form th:unless="${owners.empty}" method="post" enctype="multipart/form-data" class="panel padded book-form"
+        th:action="${item == null} ? @{/materials} : @{/materials/{id}/edit(id=${item.id})}">
+    <label th:if="${item == null}">対象資格（必須）
+      <select class="form-select" name="certificationId" required>
+        <option value="">選択してください</option>
+        <option th:each="c : ${owners}" th:value="${c.id}" th:text="${c.label()}" th:selected="${form.certificationId == c.id.toString()}"></option>
+      </select>
+    </label>
+    <div th:if="${item != null}">対象資格　<strong th:text="${labels.get(item.certificationId)}"></strong>
+      <input type="hidden" name="certificationId" th:value="${item.certificationId}">
+    </div>
+    <label>教材名（必須・100文字以内）<input name="name" class="form-control" required th:value="${form.name}"></label>
+    <label>教材種別（必須）
+      <select class="form-select" name="materialType" required>
+        <option value="">選択してください</option>
+        <option th:each="t : ${types}" th:value="${t.name()}" th:text="${t.label}" th:selected="${form.materialType == t.name()}"></option>
+      </select>
+    </label>
+    <label>著者・講師名（100文字以内）<input name="author" class="form-control" th:value="${form.author}"></label>
+    <label>学習ステータス（必須）
+      <select class="form-select" name="status" required>
+        <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.name() == 'COMPLETED' ? '学習完了' : s.label}" th:selected="${form.status == s.name()}"></option>
+      </select>
+    </label>
+    <label>教材URL（HTTPS・2,048文字以内）<input class="form-control" type="url" name="materialUrl" th:value="${form.materialUrl}"></label>
+    <fieldset><legend class="fs-6 fw-bold">教材画像（任意）</legend>
+      <img class="book-cover mb-2" id="bookPreview" alt="教材画像プレビュー" referrerpolicy="no-referrer"
+           th:src="${item?.image ?: '/images/default-material.svg'}">
+      <select class="form-select" name="operation" aria-label="画像の操作">
+        <option value="keep" th:text="${item == null ? '設定しない' : '変更しない'}"></option>
+        <option value="file" th:selected="${form.operation == 'file'}">画像ファイル</option>
+        <option value="url" th:selected="${form.operation == 'url'}">画像URL</option>
+        <option value="remove" th:if="${item != null}" th:selected="${form.operation == 'remove'}">削除</option>
+      </select>
+      <label>JPEG・PNG（2MiB以内）<input class="form-control" type="file" name="image" accept=".jpg,.jpeg,.png"></label>
+      <label>画像URL（HTTPS・2,048文字以内）<input class="form-control" type="url" name="imageUrl" th:value="${form.imageUrl}"></label>
+      <p class="small">外部画像の表示・プレビュー時は配信元へ直接通信し、IPアドレス等が伝わります。認証情報を含むURLは使用しないでください。</p>
+      <button type="button" class="btn btn-light" id="previewButton">プレビュー</button>
+      <span role="status" id="previewNotice"></span>
+    </fieldset>
+    <label>メモ（1,000文字以内）<textarea class="form-control" name="memo" rows="4" th:text="${form.textareaMemo()}"></textarea></label>
+    <div class="actions gap-2"><button class="btn btn-primary" th:text="${item == null ? '登録' : '更新'}"></button>
+      <a th:href="${item == null ? '/materials' : '/materials/'+item.id}">キャンセル</a></div>
+  </form>
+</main>
+</body>
+</html>

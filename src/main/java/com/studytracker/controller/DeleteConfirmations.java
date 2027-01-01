@@ -12,7 +12,7 @@ import org.springframework.web.context.annotation.SessionScope;
 @SessionScope
 public class DeleteConfirmations {
     private static final int LIMIT = 200;
-    public enum Kind { CERTIFICATION, STUDY_RECORD }
+    public enum Kind { CERTIFICATION, STUDY_RECORD, MATERIAL }
     private record Target(Kind kind, long id, Instant updatedAt) {}
 
     private final LinkedHashMap<String, Target> pending = new LinkedHashMap<>();

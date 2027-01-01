@@ -239,3 +239,7 @@ TBD-001-01〜15・002-01〜03は画面第10章とDB第9・12章、003-01〜08は
 
 ## CR-003 共通UIと画像配信
 Bootstrap 5.3.8のCSS・JSをローカル配信。共通FragmentでOffcanvasと画像を表示。資格POSTはmultipart（ファイル2MiB、リクエスト3MiB）、従来のCSRFを適用。Java 21 ImageIOで変換し、JPAと同じDataSourceのJdbcClientでBYTEAを保存。画像GETは /certifications/{id}/icon。PNGまたは未設定時は標準画像への302、いずれもno-cache。資格なしは404。
+
+## CR-004
+画像の入力検査・再描画を共用し、教材のみ長辺640px、PNG最大1MiB、超過時は追加縮小。外部画像はブラウザだけが直接HTTPS取得する。Referer抑制、CSP、標準画像への代替を適用。送信元IPの伝達、DNS・転送先、リンク切れ、オフライン時の取得不能は残る。
+DEC-CR004-25改訂によりタイマーは同一オリジンの別キー studytracker.timer.v2 を使用し、旧キー studytracker.timer と同じWeb Lockで直列化する。

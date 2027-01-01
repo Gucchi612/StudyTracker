@@ -19,14 +19,14 @@ class StudyRecordInputValidator {
 
     StudyRecordForm readForm(MultiValueMap<String, String> params, String ownerId) {
         return new StudyRecordForm(ownerId, params.getFirst("studyDate"), params.getFirst("durationMinutes"),
-                params.getFirst("memo"), params.getFirst("category"));
+                params.getFirst("memo"), params.getFirst("category"), params.getFirst("materialId"));
     }
 
     Map<String, String> validate(StudyRecordForm form, MultiValueMap<String, String> params) {
         var errors = new HashMap<String, String>();
         validator.validate(form).forEach(v -> errors.put(v.getPropertyPath().toString(), v.getMessage()));
         form.checkFields(errors);
-        for (String field : List.of("certificationId", "studyDate", "durationMinutes", "memo", "category")) {
+        for (String field : List.of("certificationId", "studyDate", "durationMinutes", "memo", "category", "materialId")) {
             if (params.getOrDefault(field, List.of()).size() > 1) {
                 errors.put(field, "値は1つだけ指定してください");
             }

@@ -88,7 +88,7 @@ public class CertificationService {
         return true;
     }
 
-    public enum Deletion { DELETED, MISSING, UNCONFIRMED, HAS_RECORDS }
+    public enum Deletion { DELETED, MISSING, UNCONFIRMED, HAS_RECORDS, HAS_MATERIALS }
 
     public static class ReferencedCertificationException extends RuntimeException {
         ReferencedCertificationException(Throwable cause) {
@@ -109,6 +109,7 @@ public class CertificationService {
         if (records.existsByCertificationId(id)) {
             return Deletion.HAS_RECORDS;
         }
+        if (repository.hasMaterials(id)) return Deletion.HAS_MATERIALS;
         try {
             repository.delete(target.get());
             repository.flush();

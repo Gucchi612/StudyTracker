@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{common :: head('教材詳細')}"></head>
+<body>
+<header th:replace="~{common :: header}"></header>
+<main class="wrap narrow">
+  <a class="back" href="/materials">← 教材一覧へ戻る</a>
+  <div class="heading"><h1>教材詳細</h1><a class="btn btn-primary" th:href="|/materials/${item.id}/edit|">教材を編集</a></div>
+  <article class="panel padded">
+    <div class="book-info">
+      <img th:replace="~{materials/row :: cover(${item.image})}">
+      <div>
+        <h2 th:text="${item.displayName()}"></h2>
+        <a th:href="|/certifications/${owner.id}|" th:text="${owner.label()}"></a>
+        <p class="mt-2" th:text="|${item.type.label} ・ ${item.statusLabel()}|"></p>
+        <p th:if="${item.author}" th:text="${item.author}"></p>
+        <a th:if="${item.materialUrl}" target="_blank" rel="noopener noreferrer" th:href="${item.materialUrl}">教材ページを開く（別タブ）</a>
+        <p class="book-memo mt-3" th:text="${item.memo}"></p>
+      </div>
+    </div>
+    <section class="study-summary" aria-label="教材別学習状況">
+      <div>累計<strong th:text="${item.duration()}"></strong></div>
+      <div>学習記録<strong th:text="|${item.count}件|"></strong></div>
+      <div>最終学習日<strong th:text="${item.lastDay ?: '—'}"></strong></div>
+    </section>
+  </article>
+  <section class="panel padded mt-4"><h2>学習履歴</h2>
+    <p th:if="${history.empty}">学習記録はありません。</p>
+    <article class="border-top py-3" th:each="r : ${history.content}">
+      <strong th:text="|${r.studyDate}　${r.duration}　${r.category}|"></strong>
+      <p class="book-memo" th:text="${r.memo}"></p>
+      <a th:href="|/study-records/${r.id}/edit|">記録を編集</a>
+    </article>
+    <a th:if="${history.hasPrevious()}" th:href="|?page=${history.number}|">前へ</a>
+    <a th:if="${history.hasNext()}" th:href="|?page=${history.number+2}|">次へ</a>
+  </section>
+  <p class="mt-4" th:if="${item.count > 0}">学習記録があるため削除できません。記録の教材指定を変更または解除してください。</p>
+  <form th:if="${deleteToken}" class="delete-confirmation text-end mt-4" method="post"
+        th:action="@{/materials/{id}/delete(id=${item.id})}" data-question="この教材を削除しますか？"
+        th:attr="data-confirmation=${deleteToken},data-target=${item.displayName()}">
+    <button type="button" class="btn btn-outline-danger" disabled>教材を削除</button>
+  </form>
+</main>
+<script src="/delete-confirmation.js" defer></script>
+</body>
+</html>

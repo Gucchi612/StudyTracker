@@ -73,6 +73,7 @@ public class StudyTimerController {
                         return status(requestId);
                     }
                     case MISSING_CERTIFICATION -> errors.put("certificationId", "対象資格が削除されています");
+                    case INVALID_MATERIAL -> errors.put("materialId", "教材を選び直すか、指定を解除してください。");
                     case FUTURE_DATE -> errors.put("studyDate", "学習日は日本時間の今日以前の日付を入力してください");
                 }
             } catch (RuntimeException ex) {

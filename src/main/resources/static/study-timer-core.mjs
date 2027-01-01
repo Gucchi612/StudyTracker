@@ -4,7 +4,7 @@ export const minutes = ms => ms > 0 ? Math.max(1, Math.floor((ms + 30000) / 6000
 export const ranges = {duration:1440, focus:120, short:60, long:120, sets:12};
 
 export function start(id, config, now) {
-    return {version:1, id, revision:0, config, date:jst(now), started:now, updated:now,
+    return {version:2, id, revision:0, config:{materialId:null,...config}, date:jst(now), started:now, updated:now,
         status:"RUNNING", phase:"focus", set:1, total:0, elapsed:0, since:now, sound:config.sound};
 }
 
@@ -52,6 +52,7 @@ export function transition(state, action, now, value) {
     if (action === "end" && ["RUNNING","PAUSED","WAITING_NEXT","RECOVERY_REQUIRED"].includes(status)) return review(s);
     if (action === "sound" && ["RUNNING","PAUSED","WAITING_NEXT"].includes(status)) return {...s,sound:value};
     if (status === "REVIEW") {
+        if (action === "material") return {...s,config:{...s.config,materialId:value}};
         if (action === "edit") return {...s,duration:value.duration,memo:value.memo};
         if (action === "send" && s.total > 0) return {...s,status:"SUBMITTING",request:value};
     }

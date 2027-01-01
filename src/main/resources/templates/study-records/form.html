@@ -33,6 +33,15 @@
       <div id="target-info" class="invalid-feedback" th:text="${issues['certificationId']}"></div>
     </div>
     <div class="field">
+      <label for="materialId">学習教材 <small>任意</small></label>
+      <select id="materialId" name="materialId" class="form-select" disabled
+              th:data-owner="${form.certificationId}" th:data-selected="${form.materialId}">
+        <option value="">教材を指定しない</option>
+      </select>
+      <div role="status" id="materialNotice"></div>
+      <div class="invalid-feedback d-block" th:text="${issues['materialId']}"></div>
+    </div>
+    <div class="field">
       <label for="studyDate">学習日 <span class="required">必須</span></label>
       <input class="form-control" type="date" id="studyDate" name="studyDate" required aria-describedby="date-info"
              th:value="${form.studyDate}" th:classappend="${issues.containsKey('studyDate')} ? 'is-invalid'">
@@ -73,5 +82,6 @@
     </div>
   </form>
 </main>
+<script type="module" src="/material-options.mjs"></script>
 </body>
 </html>

@@ -206,3 +206,26 @@ header nav.wrap { min-height: 68px; }
   .icon-picker { align-items: flex-start; flex-direction: column; }
   .icon-picker > div { width: 100%; }
 }
+
+.book-cover { width: 64px; height: 88px; object-fit: contain; border-radius: 6px; background: #f2f6f6; }
+.book-form .book-cover { width: 128px; height: 160px; }
+.book-row, .book-info, .book-search, .book-form { display: grid; gap: 1rem; align-items: center; overflow-wrap: anywhere; }
+.book-row { grid-template-columns: 64px minmax(0, 1fr) auto auto; padding: 1rem 0; }
+.book-row + .book-row { border-top: 1px solid #dce6e4; }
+.book-info { grid-template-columns: minmax(0, 35%) minmax(0, 1fr); margin-bottom: 1rem; }
+.book-info .book-cover { width: 100%; max-width: 240px; height: 240px; }
+.book-memo { white-space: pre-wrap; overflow-wrap: anywhere; }
+.book-form label { display: block; margin-top: .6rem; }
+.book-form input, .book-form select, .book-form textarea { margin-top: .4rem; }
+.book-form > *, .book-search > * { min-width: 0; }
+.book-search { grid-template-columns: 1.4fr 1.3fr 1fr 1fr auto auto; gap: .6rem; }
+@media (max-width: 850px) {
+  .book-search { grid-template-columns: repeat(2,minmax(0, 1fr)); }
+  .book-row { grid-template-columns: 64px minmax(0,1fr); gap: .5rem 1rem; }
+  .book-row img { grid-row: span 3; align-self: start; }
+  .book-row > div { grid-column: 2; }
+}
+@media (max-width: 540px) {
+  .book-info, .book-search { grid-template-columns: minmax(0, 1fr); }
+  .book-info .book-cover { justify-self: center; }
+}

@@ -33,13 +33,16 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class CertificationController {
+    private final com.studytracker.service.LearningMaterialService materials;
     private final CertificationService service;
     private final Validator validator;
     private final CertificationIconService images;
     private final DeleteConfirmations confirmations;
 
     public CertificationController(CertificationService service, Validator validator,
-                                   DeleteConfirmations confirmations, CertificationIconService images) {
+                                   DeleteConfirmations confirmations, CertificationIconService images,
+                                   com.studytracker.service.LearningMaterialService materials) {
+        this.materials = materials;
         this.images = images;
         this.confirmations = confirmations;
         this.service = service;
@@ -195,6 +198,7 @@ public class CertificationController {
         if (detail.isEmpty()) {
             return missing(redirect);
         }
+        model.addAttribute("materials", materials.recent(key));
         model.addAttribute("detail", detail.get());
         model.addAttribute("item", detail.get().item());
         model.addAttribute("deleteToken", confirmations.issue(
@@ -223,6 +227,7 @@ public class CertificationController {
                 return "redirect:/certifications";
             }
             case MISSING -> { return missing(redirect); }
+            case HAS_MATERIALS -> redirect.addFlashAttribute("notice", "教材があるため削除できません");
             case HAS_RECORDS -> redirect.addFlashAttribute("notice", "学習記録があるため削除できません");
             case UNCONFIRMED -> redirect.addFlashAttribute("notice", "削除の確認が必要です");
         }

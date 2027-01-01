@@ -45,6 +45,13 @@ public class StudyRecord {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "material_id")
+    private LearningMaterial material;
+
+    public LearningMaterial getMaterial() { return material; }
+    public void setMaterial(LearningMaterial material) { this.material = material; }
+
     protected StudyRecord() {}
 
     public StudyRecord(Certification certification, LocalDate studyDate, int durationMinutes,

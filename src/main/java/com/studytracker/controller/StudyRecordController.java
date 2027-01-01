@@ -98,6 +98,7 @@ public class StudyRecordController {
                     return "redirect:/study-records?certificationId=" + Long.parseLong(form.certificationId());
                 }
                 case MISSING_CERTIFICATION -> { return missing(redirect); }
+                case INVALID_MATERIAL -> errors.put("materialId", "教材を選び直すか、指定を解除してください。");
                 case FUTURE_DATE -> errors.put("studyDate", "学習日は日本時間の今日以前の日付を入力してください");
             }
         }
@@ -145,6 +146,7 @@ public class StudyRecordController {
                     return backToList(params, redirect);
                 }
                 case MISSING -> { return recordMissing(params, redirect); }
+                case INVALID_MATERIAL -> errors.put("materialId", "教材を選び直すか、指定を解除してください。");
                 case FUTURE_DATE -> errors.put("studyDate", "学習日は日本時間の今日以前の日付を入力してください");
             }
         }

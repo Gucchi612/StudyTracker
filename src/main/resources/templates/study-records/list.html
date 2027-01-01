@@ -32,6 +32,7 @@
       <div><strong th:text="${item.studyDate}"></strong><small class="d-block" th:text="|記録ID ${item.id}|"></small></div>
       <div class="record-body">
         <a th:href="@{/certifications/{id}(id=${item.certification.id})}"><img th:replace="~{common :: icon(${item.certification},32)}"><span th:text="${item.certification.label()}"></span></a>
+        <a class="d-block" th:if="${item.materialId != null}" th:href="|/materials/${item.materialId}|" th:text="${item.materialName}"></a>
         <p class="record-memo" th:if="${!#strings.isEmpty(item.memo)}" th:text="${item.memo}"></p>
       </div>
       <span class="status" th:text="${item.category}"></span>

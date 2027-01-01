@@ -1,4 +1,5 @@
 import {start, ranges, measure, DAY} from "./study-timer-core.mjs";
+import {picker} from "./material-options.mjs";
 import {store} from "./study-timer-storage.mjs";
 
 const $ = id => document.getElementById(id);
@@ -55,6 +56,24 @@ function paint(now) {
     $("summary").textContent = s ? s.date + "（日本時間）・累計学習時間 " +
         (m.total && m.total < 1000 ? "1秒未満" : format(Math.floor(m.total/1000))) : "";
 }
+const startPicker = picker($("startMaterial"),$("materialNotice"));
+const reviewPicker = picker($("reviewMaterial"),$("materialNotice"));
+let selectionKey, selectionReady = false, blocked = false;
+function showMaterials(s) {
+    const review = s && "memo" in s;
+    const owner = $("owner").value;
+    // 送信直後の遷移で候補通信が切断されないよう、表示先・選択値の変更時だけ取得する。
+    const key = JSON.stringify([owner,s?.id,!!review,s?.config.materialId]);
+    if (selectionKey === key) return;
+    selectionKey = key;
+    selectionReady = false;
+    const load = review ? reviewPicker : startPicker;
+    load(owner,s?.config.materialId).then(ok => {
+        if (selectionKey !== key || blocked || ok === undefined) return;
+        selectionReady = ok;
+        $("send").disabled = !ok || state?.migrationPending || state?.status !== "REVIEW" || !state.total || !owner;
+    });
+}
 function render(s) {
     // 時計の比較は同じ計測区間内に限定する。停止中の時刻補正を次の計測に持ち込まない。
     if (s?.status === "RUNNING" && (s.id !== state?.id || s.since !== state.since)) {
@@ -92,7 +111,9 @@ function render(s) {
     $("review").hidden = !result;
     $("review").disabled = status !== "REVIEW";
     $("send").hidden = status !== "REVIEW";
-    $("send").disabled = !s?.total || !$("owner").value;
+    showMaterials(s);
+    $("migration").hidden = !s?.migrationPending || status !== "REVIEW";
+    $("send").disabled = !!s?.migrationPending || !selectionReady || !s?.total || !$("owner").value;
     $("unknown").hidden = status !== "UNKNOWN";
     for (const [key,value] of [["minutes",s?.duration],["memo",s?.memo]]) {
         if ($(key).value !== (value ?? "")) $(key).value = value ?? "";
@@ -102,14 +123,28 @@ function render(s) {
     else if (recovery) message("時計の変更を検知しました。確定済みの時間をご確認ください。");
     paint(Date.now());
 }
+function block(error) {
+    blocked = true;
+    state = null;
+    $("settings").disabled = $("review").disabled = true;
+    for (const id of ["migration","start","send","resume","end","discard","pause","reset","unknown"]) $(id).hidden = true;
+    message(error.message);
+}
 function refresh() {
     try {
         message();
-        render(db.read());
+        const saved = db.read();
+        blocked = false;
+        render(saved);
     } catch {
         $("settings").disabled = $("start").disabled = true;
         message("保存内容を読み取れません。未対応の形式・破損・ブラウザ設定をご確認ください。");
         try {
+            if (localStorage.getItem(db.legacy) !== null) {
+                return block(new Error(localStorage.getItem(db.key) !== null ?
+                    "旧版と新版の計測が競合しています。両方を保持しています。各タブの結果と登録状況を確認してください。" :
+                    "旧版の計測が残っています。旧版タブを閉じて再読み込みしてください。"));
+            }
             broken = localStorage.getItem(db.key);
             $("reset").hidden = broken === null;
         } catch { /* 保存領域へアクセスできない場合は破棄も行わない。 */ }
@@ -134,7 +169,7 @@ function click(id, fn) {
     };
 }
 function begin() {
-    const config = {owner:$("owner").value,category:$("category").value,mode:mode(),sound:$("sound").checked};
+    const config = {materialId:$("startMaterial").value || null,owner:$("owner").value,category:$("category").value,mode:mode(),sound:$("sound").checked};
     for (const [key,max] of Object.entries(ranges)) {
         const input = $(key);
         if (!input.closest("[hidden]") && (!/^[0-9]+$/.test(input.value) || +input.value < 1 || +input.value > max)) {
@@ -156,6 +191,8 @@ async function post(path, data) {
 }
 // 状態更新の排他とは別に送信元の生存を示す。タブ消失時にはブラウザが解放する。
 function submit() {
+    if (blocked || !selectionReady || $("reviewMaterial").value !== (state.config.materialId ?? ""))
+        return message("教材を再確認してください。");
     const original = state, request = crypto.randomUUID();
     return navigator.locks.request("studytracker.submit." + request, async () => {
         const s = await change("send",request,original);
@@ -174,12 +211,14 @@ async function sendRecord(s) {
     try {
         const ticket = await post("registration-token",{requestId});
         const answer = ticket.token ? await post("register",{requestId,token:ticket.token,
-            certificationId:s.config.owner,category:s.config.category,studyDate:s.date,
+            certificationId:s.config.owner,materialId:s.config.materialId ?? "",category:s.config.category,studyDate:s.date,
             elapsedMs:s.total,durationMinutes:s.duration,memo:s.memo}) : ticket;
         if (answer.state === "SAVED") {
-            await change("success",null,s);
+            // 一覧へ直接遷移するので開始画面の候補を再取得しない。
+            await db.change(s,"success");
             location.assign(list(s.config.owner));
         } else if (answer.state === "REJECTED") {
+            selectionKey = null;
             await change("retry",null,s);
             message(Object.values(answer.errors ?? {}).join(" ") || "登録を拒否されました。");
             if (answer.errors?.certificationId) $("send").disabled = true;
@@ -196,6 +235,7 @@ async function check(retry = false) {
         if (confirm("登録済みです。計測結果をクリアしますか？")) await change("success",null,s);
     } else if (retry && result !== "PROCESSING") {
         if (confirm("重複する可能性があります。処理が終了し、未登録であることを一覧で確認しましたか？")) {
+            selectionKey = null;
             await change("retry",null,s);
         }
     } else message(result === "PROCESSING" ? "サーバーで処理中です。再登録しないでください。" :
@@ -239,6 +279,10 @@ try {
     localStorage.setItem(probe,"1");
     localStorage.removeItem(probe);
     db = store(localStorage,navigator.locks);
+    try { await db.migrate(); }
+    catch (error) {
+        if (localStorage.getItem(db.legacy) !== null) block(error);
+    }
     refresh();
     recoverSubmission();
     $("settings").oninput = () => { if (!state) render(null); };
@@ -258,12 +302,19 @@ try {
             location.reload();
         }
     });
+    $("reviewMaterial").onchange = () => {
+        const value = $("reviewMaterial").value || null;
+        $("send").disabled = true;
+        selectionReady = false;
+        edits = edits.then(() => change("material",value)).catch(failed);
+    };
     $("minutes").oninput = $("memo").oninput = edit;
+    click("migration",() => confirm("旧版タブを閉じ、一覧でこの結果が未登録と確認しましたか？") && change("confirmMigration"));
     click("send",submit);
     click("check",check);
     click("done",() => confirm("一覧で登録済みと確認しましたか？") && change("success"));
     click("retry",() => check(true));
-    addEventListener("storage",e => { if (!e.key || e.key === db.key) refresh(); });
+    addEventListener("storage",e => { if (!e.key || e.key === db.key || e.key === db.legacy) refresh(); });
     addEventListener("pageshow",e => { if (e.persisted) { refresh(); recoverSubmission(); } });
     document.addEventListener("visibilitychange",tick);
     setInterval(tick,250);

@@ -263,3 +263,15 @@ BD-REV-022の横断確認では、AC-030・034の拒否前後でTBL-001・002と
 
 ## TBL-003 study.certification_icons（CR-003）
 V3で追加。certification_id はBIGINTの主キー兼TBL-001.idへの外部キー（ON DELETE CASCADE）。image_data はBYTEA NOT NULL、1〜524288バイト。未設定時は行なし。移行ロールが所有し、通常ロールは4種のDMLのみ。TBL-002のRESTRICTを維持。
+
+## CR-004 V4
+TBL-004 learning_materialsは資格固定。TBL-005 learning_material_imagesは画像設定時だけ存在し、PNGとHTTPS URLの一方を保持。TBL-002のmaterial_idは既存行を含めNULL可。資格IDとの複合外部キーで所属を保証し、記録・教材の親削除はRESTRICT、画像だけCASCADE。IDX-005は資格と教材IDの一意索引、IDX-006は教材・学習日・記録ID。型・CHECK・権限はV4参照。
+
+```mermaid
+erDiagram
+ certifications ||--o{ learning_materials : owns
+ certifications ||--o{ study_records : owns
+ certifications ||--o| certification_icons : icon
+ learning_materials ||--o| learning_material_images : cover
+ learning_materials o|--o{ study_records : used
+```

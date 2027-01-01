@@ -309,10 +309,10 @@ class StudyRecordIntegrationTest {
         var migration = new CheckedDataSource("studytracker_test", "studytracker_test_migration",
                 environment.getRequiredProperty("spring.flyway.password"));
         var history = new JdbcTemplate(migration);
-        assertEquals(List.of("1", "2", "3"), history.queryForList(
+        assertEquals(List.of("1", "2", "3", "4"), history.queryForList(
                 "select version from study.flyway_schema_history where success order by installed_rank", String.class));
         assertTrue(history.queryForObject("select tableowner=current_user from pg_tables where schemaname='study' and tablename='study_records'", Boolean.class));
-        assertEquals(3, jdbc.queryForObject("select count(*) from pg_indexes where schemaname='study' and tablename='study_records'", Integer.class));
+        assertEquals(4, jdbc.queryForObject("select count(*) from pg_indexes where schemaname='study' and tablename='study_records'", Integer.class));
         for (String privilege : List.of("SELECT","INSERT","UPDATE","DELETE")) {
             assertTrue(jdbc.queryForObject("select has_table_privilege('study.study_records',?)", Boolean.class, privilege));
         }

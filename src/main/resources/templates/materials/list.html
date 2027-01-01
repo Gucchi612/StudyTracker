@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{common :: head('学習教材')}"></head>
+<body>
+<header th:replace="~{common :: header}"></header>
+<main class="wrap">
+  <div class="heading"><h1>学習教材 <span class="count" th:text="|${result.totalElements}件|"></span></h1>
+    <a class="btn btn-primary" href="/materials/new">教材を登録</a></div>
+  <p th:if="${success}" role="status" class="alert alert-success" th:text="${success}"></p>
+  <p th:if="${notice}" role="alert" class="alert alert-warning" th:text="${notice}"></p>
+  <form class="panel padded book-search mb-3" action="/materials">
+    <input class="form-control" name="q" aria-label="教材名" placeholder="教材名で検索" maxlength="200" th:value="${filter.q}">
+    <select class="form-select" name="certificationId" aria-label="対象資格">
+      <option value="">すべての資格</option>
+      <option th:each="c : ${owners}" th:value="${c.id}" th:text="${c.label()}" th:selected="${filter.owner == c.id}"></option>
+    </select>
+    <select class="form-select" name="type" aria-label="教材種別">
+      <option value="">すべての種別</option>
+      <option th:each="t : ${types}" th:value="${t.name()}" th:text="${t.label}" th:selected="${filter.type == t.name()}"></option>
+    </select>
+    <select class="form-select" name="status" aria-label="学習ステータス">
+      <option value="">すべての状態</option>
+      <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.name() == 'COMPLETED' ? '学習完了' : s.label}" th:selected="${filter.status == s.name()}"></option>
+    </select>
+    <button class="btn btn-primary">検索</button><a href="/materials">解除</a>
+  </form>
+  <div class="panel padded">
+    <p th:if="${result.empty}">該当する教材がありません。検索条件を解除するか、教材を登録してください。</p>
+    <th:block th:each="m : ${result.content}"><article th:replace="~{materials/row :: row(${m},${labels})}"></article></th:block>
+  </div>
+  <nav class="actions mt-3 gap-3" th:if="${result.totalPages > 1}" aria-label="教材ページ">
+    <a th:if="${result.hasPrevious()}" th:href="@{/materials(page=${result.number},certificationId=${filter.owner},type=${filter.type},status=${filter.status},q=${filter.q})}">前へ</a>
+    <span th:text="|${result.number+1} / ${result.totalPages}|"></span>
+    <a th:if="${result.hasNext()}" th:href="@{/materials(page=${result.number+2},certificationId=${filter.owner},type=${filter.type},status=${filter.status},q=${filter.q})}">次へ</a>
+  </nav>
+</main>
+</body>
+</html>

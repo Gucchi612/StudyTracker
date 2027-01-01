@@ -7,6 +7,8 @@ import java.time.ZoneId;
 
 import com.studytracker.dto.CertificationView;
 import com.studytracker.dto.StudyRecordView;
+import com.studytracker.entity.LearningMaterial;
+import com.studytracker.repository.LearningMaterialRepository;
 import com.studytracker.entity.StudyCategory;
 import com.studytracker.entity.StudyRecord;
 import com.studytracker.form.StudyRecordForm;
@@ -27,7 +29,11 @@ public class StudyRecordService {
     private final StudyRecordRepository records;
     private final CertificationRepository certifications;
 
-    public StudyRecordService(StudyRecordRepository records, CertificationRepository certifications) {
+    private final LearningMaterialRepository materials;
+
+    public StudyRecordService(StudyRecordRepository records, CertificationRepository certifications,
+                              LearningMaterialRepository materials) {
+        this.materials = materials;
         this.records = records;
         this.certifications = certifications;
     }
@@ -36,7 +42,7 @@ public class StudyRecordService {
         return LocalDate.now(JST);
     }
 
-    public enum Registration { SAVED, FUTURE_DATE, MISSING_CERTIFICATION }
+    public enum Registration { SAVED, INVALID_MATERIAL, FUTURE_DATE, MISSING_CERTIFICATION }
 
     @Transactional
     public Registration register(StudyRecordForm form) {
@@ -49,9 +55,23 @@ public class StudyRecordService {
         if (date.isAfter(today())) {
             return Registration.FUTURE_DATE;
         }
-        records.save(new StudyRecord(target.get(), date, Integer.parseInt(form.durationMinutes()),
-                form.memo(), StudyCategory.valueOf(form.category())));
+        var material = material(form, target.get().getId());
+        if (specified(form) && material == null) return Registration.INVALID_MATERIAL;
+        var record = new StudyRecord(target.get(), date, Integer.parseInt(form.durationMinutes()),
+                form.memo(), StudyCategory.valueOf(form.category()));
+        record.setMaterial(material);
+        records.save(record);
         return Registration.SAVED;
+    }
+
+    private boolean specified(StudyRecordForm form) {
+        return form.materialId() != null && !form.materialId().isEmpty();
+    }
+
+    private LearningMaterial material(StudyRecordForm form, long owner) {
+        Long id = StudyRecordForm.parseId(form.materialId());
+        return id == null ? null : materials.findOneById(id)
+                .filter(m -> m.getCertificationId() == owner).orElse(null);
     }
 
     public record EditData(CertificationView owner, StudyRecordForm form) {}
@@ -61,12 +81,13 @@ public class StudyRecordService {
         return records.findById(id).map(record -> {
             var owner = CertificationView.from(record.getCertification());
             var form = new StudyRecordForm(Long.toString(owner.id()), record.getStudyDate().toString(),
-                    Integer.toString(record.getDurationMinutes()), record.getMemo(), record.getCategory().name());
+                    Integer.toString(record.getDurationMinutes()), record.getMemo(), record.getCategory().name(),
+                    record.getMaterial() == null ? null : record.getMaterial().getId().toString());
             return new EditData(owner, form);
         });
     }
 
-    public enum Update { SAVED, FUTURE_DATE, MISSING }
+    public enum Update { SAVED, INVALID_MATERIAL, FUTURE_DATE, MISSING }
 
     @Transactional
     public Update update(long id, StudyRecordForm form) {
@@ -77,6 +98,12 @@ public class StudyRecordService {
         LocalDate date = form.date();
         if (date.isAfter(today())) {
             return Update.FUTURE_DATE;
+        }
+        // 旧画面等で項目自体がない場合と、明示的な未指定を区別する。
+        if (form.materialId() != null) {
+            var material = material(form, target.get().getCertification().getId());
+            if (specified(form) && material == null) return Update.INVALID_MATERIAL;
+            target.get().setMaterial(material);
         }
         target.get().update(date, Integer.parseInt(form.durationMinutes()), form.memo(),
                 StudyCategory.valueOf(form.category()));

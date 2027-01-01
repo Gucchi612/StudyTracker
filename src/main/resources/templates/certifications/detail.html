@@ -32,7 +32,16 @@
       <a class="btn btn-primary" th:href="@{/study-records/new(certificationId=${item.id},from='detail')}">学習記録を登録</a>
     </div>
   </article>
-  <form class="delete-confirmation d-flex justify-content-end mt-4" method="post"
+  <section class="panel padded mt-4">
+    <h2>学習教材</h2>
+    <th:block th:each="m : ${materials}"><article th:replace="~{materials/row :: row(${m},${null})}"></article></th:block>
+    <div class="actions flex-wrap gap-2">
+      <a class="btn btn-light" th:href="@{/materials(certificationId=${item.id})}">教材をすべて表示</a>
+      <a class="btn btn-primary" th:href="@{/materials/new(certificationId=${item.id})}">教材を登録</a>
+    </div>
+  </section>
+  <p class="mt-4" th:unless="${materials.empty}">教材があるため削除できません。</p>
+  <form th:if="${materials.empty}" class="delete-confirmation d-flex justify-content-end mt-4" method="post"
         th:action="@{/certifications/{id}/delete(id=${item.id})}"
         data-question="この資格を削除しますか？"
         th:attr="data-confirmation=${deleteToken},data-target=${item.label()}">

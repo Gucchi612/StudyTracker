@@ -68,6 +68,7 @@
         <small th:text="|記録ID ${entry.id}|"></small>
         <strong><img th:replace="~{common :: icon(${entry.certification},24)}"><span th:text="${entry.certification.label()}"></span></strong>
         <span th:text="${entry.category}"></span>
+        <a th:if="${entry.materialId != null}" th:href="|/materials/${entry.materialId}|" th:text="${entry.materialName}"></a>
         <strong th:text="${entry.duration}"></strong>
         <p class="record-memo" th:if="${!#strings.isEmpty(entry.memo)}" th:text="${entry.memo}"></p>
       </article>

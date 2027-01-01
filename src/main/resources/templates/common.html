@@ -8,6 +8,7 @@
   <link rel="stylesheet" th:href="@{/study.css}">
   <script defer th:src="@{/vendor/bootstrap/bootstrap.min.js}"></script>
   <script defer th:src="@{/certification-icon.js}"></script>
+  <script defer th:src="@{/material-image.js}"></script>
 </head>
 <body>
 <header th:fragment="header">
@@ -29,7 +30,8 @@
       </div>
       <div class="offcanvas-body">
         <a class="nav-item" th:classappend="${dashboard != null} ? 'current'" th:href="@{/dashboard}">ダッシュボード</a>
-        <a class="nav-item" th:classappend="${dashboard == null and records == null and categories == null} ? 'current'" th:href="@{/certifications}">資格一覧</a>
+        <a class="nav-item" th:classappend="${materialPage == null and dashboard == null and records == null and categories == null} ? 'current'" th:href="@{/certifications}">資格一覧</a>
+        <a class="nav-item" th:classappend="${materialPage != null} ? 'current'" th:href="@{/materials}">学習教材</a>
         <a class="nav-item" th:classappend="${timerPage == null and (records != null or categories != null)} ? 'current'" th:href="@{/study-records}">学習記録一覧</a>
         <a class="nav-item" th:classappend="${timerPage != null} ? 'current'" th:href="@{/study-timer}">学習タイマー</a>
       </div>

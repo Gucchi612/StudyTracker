@@ -17,7 +17,7 @@ function tabs() {
     }};
     return [store(storage,locks),store(storage,locks),data];
 }
-for (const [field,value] of Object.entries({id:"a",version:2,revision:-1,phase:"short",status:"INVALID",
+for (const [field,value] of Object.entries({id:"a",version:3,revision:-1,phase:"short",status:"INVALID",
     set:0,elapsed:1,total:-1,date:"2025-01-01",started:Infinity,since:null,updated:-1,sound:"1",config:null})) {
     test("破損 "+field,()=>assert.equal(valid({...make(0),[field]:value}),false));
 }
@@ -83,4 +83,88 @@ test("再起動後の超過分を除き集計",async()=>{
     await b.change(b.read(),"expire",null,()=>3600000);
     assert.equal(a.read().duration,"25");
     assert.equal(a.read().status,"REVIEW");
+});
+
+function oldState() {
+    const s = make(0);
+    delete s.config.materialId;
+    return {...s,version:1};
+}
+test("AC47 v2の教材異常は本体と区別して再選択まで送信しない",async()=>{
+    const [db,,data] = tabs();
+    const s = await db.change(null,"start",make,()=>0);
+    const r = await db.change(s,"end",null,()=>60000);
+    delete r.config.materialId;
+    assert.equal(valid(r),false);
+    for (const bad of [undefined,{},0,"-2","9223372036854775808"]) {
+        r.config.materialId = bad;
+        data.set(db.key,JSON.stringify(r));
+        assert.equal(db.read().total,60000);
+        await assert.rejects(db.change(db.read(),"send",crypto.randomUUID()));
+    }
+    const fixed = await db.change(db.read(),"material",null);
+    assert.equal(fixed.config.materialId,null);
+});
+test("AC47・48 旧版解除・並行移行・再読込で送信要求を増やさない",async()=>{
+    const [a,b,data] = tabs();
+    const s = {...oldState(),since:null,status:"SUBMITTING",updated:500,total:500,elapsed:500,
+        request:crypto.randomUUID(),duration:"1",memo:"保持"};
+    data.set(a.legacy,JSON.stringify(s));
+    const [one,two] = await Promise.all([a.migrate(),b.migrate()]);
+    assert.deepEqual(one,two);
+    assert.equal(data.has(a.legacy),false);
+    assert.equal(data.size,1);
+    data.delete(a.legacy);
+    assert.equal((await b.migrate()).request,s.request);
+    await assert.rejects(a.change(one,"send",crypto.randomUUID()));
+    assert.equal(a.read().memo,"保持");
+});
+test("AC48 両キーがあれば解除も更新も自動統合もしない",async()=>{
+    const [a,b,data] = tabs();
+    const s = await a.change(null,"start",make,()=>0);
+    data.set(a.legacy,JSON.stringify(oldState()));
+    const before = new Map(data);
+    await assert.rejects(b.migrate(),/両方/);
+    await assert.rejects(a.change(s,"discard"));
+    await b.resetBroken(data.get(a.key));
+    assert.deepEqual(data,before);
+});
+for (const phase of ["write","check","remove"]) {
+    test("AC47 移行中断・再読込 "+phase,async()=>{
+        const [db,,data] = tabs();
+        const old = JSON.stringify(oldState());
+        data.set(db.legacy,old);
+        const fail = store({
+            getItem:k=>data.get(k)??null,
+            setItem(k,v){ if (phase==="write") throw Error(); data.set(k,phase==="check"?"{":v); },
+            removeItem(){throw Error();}
+        },{request:async(k,fn)=>fn()});
+        await assert.rejects(fail.migrate());
+        assert.equal(data.get(db.legacy),old);
+        if (phase==="write") assert.equal((await db.migrate()).version,2);
+        else await assert.rejects(db.migrate(),/両方/);
+    });
+}
+
+test("AC48 中断中に旧版で登録・解除した場合に再送を阻止",async()=>{
+    const [db,,data] = tabs();
+    const old = {...oldState(),since:null,status:"REVIEW",updated:500,total:500,elapsed:500,
+        duration:"1",memo:"保持"};
+    data.set(db.legacy,JSON.stringify(old));
+    const interrupted = store({
+        getItem:k=>data.get(k)??null,
+        setItem:(k,v)=>data.set(k,v),
+        removeItem(){throw Error("中断");}
+    },{request:async(k,fn)=>fn()});
+    await assert.rejects(interrupted.migrate());
+    const copy = data.get(db.key);
+    data.delete(db.legacy);
+    const s = await db.migrate();
+    assert.equal(data.get(db.key),copy);
+    await assert.rejects(db.change(s,"send",crypto.randomUUID()),/登録状況/);
+    const verified = await db.change(s,"confirmMigration");
+    const request = crypto.randomUUID();
+    await db.change(verified,"send",request);
+    await assert.rejects(db.change(verified,"send",crypto.randomUUID()));
+    assert.equal((await db.migrate()).request,request);
 });

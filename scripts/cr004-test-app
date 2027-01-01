@@ -1,0 +1,21 @@
+#!/bin/bash
+# 性能測定用。空の出力先で package した試験用JARを指定する。
+set -euo pipefail
+cd "$(dirname "$0")/.."
+test "$#" = 1 && test -f "$1" || { echo '試験用JARを指定してください。' >&2; exit 1; }
+java=java
+if [[ -x .local/jdk/Contents/Home/bin/java ]]; then
+    java=.local/jdk/Contents/Home/bin/java
+fi
+# コマンド引数に認証情報を出さない。設定を限定したシェルで再実行する。
+if [[ ${CR004_TEST_ENV:-} != clean ]]; then
+    exec env -i HOME="$HOME" PATH="$PATH" CR004_TEST_ENV=clean bash scripts/cr004-test-app "$1"
+fi
+while IFS='=' read -r key value; do
+    case "$key" in
+        TEST_URL|TEST_USER|TEST_PASSWORD|TEST_MIGRATION_URL|TEST_MIGRATION_USER|TEST_MIGRATION_PASSWORD)
+            export "$key=$value" ;;
+    esac
+done < .env
+export SPRING_PROFILES_ACTIVE=test
+exec "$java" -jar "$1" --server.port=18761

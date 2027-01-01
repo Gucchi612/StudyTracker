@@ -79,4 +79,28 @@ class CertificationIconServiceTest {
             }
         }
     }
+
+    @ParameterizedTest
+    @CsvSource({"1280,640,png,640,320","640,1280,jpg,320,640","100,75,png,100,75"})
+    void materialCover(int width,int height,String type,int expectedWidth,int expectedHeight) throws Exception {
+        var upload = file("book."+type, image(width,height,type));
+        byte[] png = new ImageProcessor().prepare(upload,640,1048576);
+        assertTrue(png.length <= 1048576);
+        var result = ImageIO.read(new ByteArrayInputStream(png));
+        assertEquals(expectedWidth,result.getWidth());
+        assertEquals(expectedHeight,result.getHeight());
+    }
+
+    @Test
+    void materialFurtherReduction() throws Exception {
+        var image = new BufferedImage(640,640,BufferedImage.TYPE_INT_ARGB);
+        var random = new java.util.Random(42);
+        for (int i=0; i<640; i++) for (int j=0; j<640; j++) image.setRGB(i,j,random.nextInt());
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image,"png",out);
+        assertTrue(out.size()>1048576 && out.size()<=2097152);
+        var saved = new ImageProcessor().prepare(file("book.png",out.toByteArray()),640,1048576);
+        assertTrue(saved.length<=1048576);
+        assertTrue(ImageIO.read(new ByteArrayInputStream(saved)).getWidth()<640);
+    }
 }

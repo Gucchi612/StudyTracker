@@ -11,6 +11,8 @@ class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http) {
         return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp
+                        .policyDirectives("img-src 'self' blob: https: data:; object-src 'none'; base-uri 'self'")))
                 .csrf(Customizer.withDefaults())
                 .logout(logout -> logout.disable())
                 .build();

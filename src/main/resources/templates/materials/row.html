@@ -1,0 +1,14 @@
+<article class="book-row" th:fragment="row(m, owners)">
+  <img th:replace="~{materials/row :: cover(${m.image})}">
+  <div>
+    <a class="fw-bold" th:href="@{/materials/{id}(id=${m.id})}" th:text="${m.displayName()}"></a>
+    <small class="d-block" th:if="${owners != null}" th:text="${owners.get(m.certificationId)}"></small>
+    <small th:text="${m.author}"></small>
+  </div>
+  <div><span th:text="${m.type.label}"></span>
+    <span class="status" th:classappend="${m.status.name()}" th:text="${m.statusLabel()}"></span></div>
+  <div><strong th:text="|累計 ${m.duration()}|"></strong>
+    <small class="d-block" th:text="|最終学習日 ${m.lastDay ?: '—'}|"></small></div>
+</article>
+<img th:fragment="cover(source)" class="book-cover" alt="" loading="lazy" referrerpolicy="no-referrer"
+     th:src="${source ?: '/images/default-material.svg'}">

@@ -21,7 +21,10 @@ public record StudyRecordForm(
         @CodePointLength(max = 1000, message = "学習内容は1,000文字以内で入力してください")
         @Pattern(regexp = "[^\\x00]*", message = "使用できない文字が含まれています")
         String memo,
-        String category) {
+        String category, String materialId) {
+    public StudyRecordForm(String certificationId, String studyDate, String durationMinutes, String memo, String category) {
+        this(certificationId, studyDate, durationMinutes, memo, category, null);
+    }
     private static final String TIME_ERROR = "1件につき1〜1,440分の整数で入力してください";
 
     public StudyRecordForm {
@@ -48,6 +51,8 @@ public record StudyRecordForm(
     }
 
     public void checkFields(Map<String, String> errors) {
+        if (materialId != null && !materialId.isEmpty() && parseId(materialId) == null)
+            errors.put("materialId","教材を選び直してください。");
         if (parseId(certificationId) == null) {
             errors.put("certificationId", "登録済みの資格を選択してください");
         }

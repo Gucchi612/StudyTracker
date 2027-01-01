@@ -7,16 +7,19 @@
   <h1>学習タイマー</h1>
   <noscript>計測にはJavaScriptが必要です。</noscript>
   <div id="message" role="alert" class="alert alert-warning" hidden></div>
+  <button id="migration" class="btn btn-warning" hidden>移行が中断しました。学習記録一覧で未登録を確認して再開</button>
   <button id="reset" class="btn btn-outline-danger" hidden>破損した保存内容を破棄</button>
   <div th:if="${options.empty}" class="alert alert-info">先に資格を登録してください。<a href="/certifications/new">資格登録</a></div>
   <section class="panel padded">
     <input type="hidden" id="csrf" th:value="${_csrf.token}">
+    <p role="status" id="materialNotice"></p>
     <fieldset id="settings" disabled>
       <legend class="visually-hidden">計測設定</legend>
       <div class="timer-fields">
         <label>対象資格<span class="icon-select"><img th:replace="~{common :: icon(${null},40)}"><select id="owner" class="form-select"><option value="">選択してください</option>
           <option th:each="item : ${options}" th:data-icon="${item.icon}" th:value="${item.id}" th:text="${item.label()}"></option>
         </select></span></label>
+        <label>学習教材（任意）<select class="form-select" id="startMaterial" disabled><option value="">教材を指定しない</option></select></label>
         <label>学習方法<select id="category" class="form-select"><option value="">選択してください</option>
           <option th:each="item : ${categories}" th:value="${item.name()}" th:text="${item.label}"></option>
         </select></label>
@@ -46,6 +49,7 @@
     <fieldset id="review" hidden>
       <legend>学習結果の確認</legend>
       <label>登録時間（1〜1,440分）<input class="form-control" id="minutes" inputmode="numeric"></label>
+      <label>登録する教材（任意）<select class="form-select" id="reviewMaterial" disabled></select></label>
       <label>学習内容（任意・1,000文字以内）<textarea class="form-control" id="memo" rows="3"></textarea></label>
     </fieldset>
     <div id="unknown" hidden>

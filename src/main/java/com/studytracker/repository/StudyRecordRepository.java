@@ -35,15 +35,20 @@ public interface StudyRecordRepository extends JpaRepository<StudyRecord, Long> 
     @Query(value = TOTALS, nativeQuery = true)
     StudyTotals totalsForAll(LocalDate monday, LocalDate sunday, LocalDate firstDay, LocalDate lastDay);
 
+    boolean existsByMaterialId(long materialId);
+
+    @EntityGraph(attributePaths = {"certification", "material"})
+    Page<StudyRecord> findByMaterialIdOrderByStudyDateDescIdDesc(long materialId, Pageable pageable);
+
     boolean existsByCertificationId(long certificationId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<StudyRecord> findOneById(long id);
 
-    @EntityGraph(attributePaths = "certification")
+    @EntityGraph(attributePaths = {"certification", "material"})
     Page<StudyRecord> findAllBy(Pageable pageable);
 
-    @EntityGraph(attributePaths = "certification")
+    @EntityGraph(attributePaths = {"certification", "material"})
     Page<StudyRecord> findByCertificationId(long certificationId, Pageable pageable);
 
     record DailyTotal(LocalDate date, long minutes, long count) {}
@@ -59,11 +64,11 @@ public interface StudyRecordRepository extends JpaRepository<StudyRecord, Long> 
     @Query(value = DAILY + " and certification_id = :id group by study_date", nativeQuery = true)
     List<DailyTotal> dailyFor(LocalDate start, LocalDate end, long id);
 
-    @Query("select r from StudyRecord r join fetch r.certification where r.studyDate = :date order by r.id desc")
+    @Query("select r from StudyRecord r join fetch r.certification left join fetch r.material where r.studyDate = :date order by r.id desc")
     List<StudyRecord> onDate(LocalDate date, Pageable pageable);
 
     @Query("""
-            select r from StudyRecord r join fetch r.certification
+            select r from StudyRecord r join fetch r.certification left join fetch r.material
             where r.studyDate = :date and r.certification.id = :id order by r.id desc
             """)
     List<StudyRecord> onDateFor(LocalDate date, long id, Pageable pageable);
