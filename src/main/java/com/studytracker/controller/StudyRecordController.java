@@ -10,7 +10,6 @@ import com.studytracker.entity.StudyCategory;
 import com.studytracker.form.StudyRecordForm;
 import com.studytracker.service.CertificationService;
 import com.studytracker.service.StudyRecordService;
-import jakarta.validation.Validator;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.MultiValueMap;
@@ -24,11 +23,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class StudyRecordController {
     private final StudyRecordService records;
     private final CertificationService certifications;
-    private final Validator validator;
+    private final StudyRecordInputValidator validator;
     private final DeleteConfirmations confirmations;
 
     public StudyRecordController(StudyRecordService records, CertificationService certifications,
-                                 Validator validator, DeleteConfirmations confirmations) {
+                                 StudyRecordInputValidator validator, DeleteConfirmations confirmations) {
         this.records = records;
         this.certifications = certifications;
         this.validator = validator;
@@ -90,8 +89,8 @@ public class StudyRecordController {
 
     @PostMapping("/study-records")
     String register(@RequestParam MultiValueMap<String, String> params, Model model, RedirectAttributes redirect) {
-        var form = readForm(params, params.getFirst("certificationId"));
-        var errors = validate(form, params);
+        var form = validator.readForm(params, params.getFirst("certificationId"));
+        var errors = validator.validate(form, params);
         if (errors.isEmpty()) {
             switch (records.register(form)) {
                 case SAVED -> {
@@ -108,23 +107,6 @@ public class StudyRecordController {
             return missing(redirect);
         }
         return showForm(model, options, form, errors, params, StudyRecordForm.parseId(params.getFirst("originId")));
-    }
-
-    private StudyRecordForm readForm(MultiValueMap<String, String> params, String ownerId) {
-        return new StudyRecordForm(ownerId, params.getFirst("studyDate"), params.getFirst("durationMinutes"),
-                params.getFirst("memo"), params.getFirst("category"));
-    }
-
-    private Map<String, String> validate(StudyRecordForm form, MultiValueMap<String, String> params) {
-        var errors = new HashMap<String, String>();
-        validator.validate(form).forEach(v -> errors.put(v.getPropertyPath().toString(), v.getMessage()));
-        form.checkFields(errors);
-        for (String field : List.of("certificationId", "studyDate", "durationMinutes", "memo", "category")) {
-            if (params.getOrDefault(field, List.of()).size() > 1) {
-                errors.put(field, "値は1つだけ指定してください");
-            }
-        }
-        return errors;
     }
 
     @GetMapping("/study-records/{id}/edit")
@@ -154,8 +136,8 @@ public class StudyRecordController {
             return showEdit(model, key, data.owner(), data.form(), Map.of("certificationId",
                     "編集時に対象資格は指定できません。資格を変更する場合は削除後に再登録してください"), params);
         }
-        var form = readForm(params, data.form().certificationId());
-        var errors = validate(form, params);
+        var form = validator.readForm(params, data.form().certificationId());
+        var errors = validator.validate(form, params);
         if (errors.isEmpty()) {
             switch (records.update(key, form)) {
                 case SAVED -> {

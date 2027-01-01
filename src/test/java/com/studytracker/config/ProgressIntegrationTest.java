@@ -298,6 +298,8 @@ class ProgressIntegrationTest {
 
     @Test
     void dashboardNavigationAndEmptyState() throws Exception {
+        mvc.perform(get("/dashboard")).andExpect(content().string(containsString("学習を開始")))
+                .andExpect(content().string(containsString("/study-timer")));
         mvc.perform(get("/")).andExpect(redirectedUrl("/dashboard"));
         mvc.perform(get("/dashboard")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("累計<strong>0分")))
