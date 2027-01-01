@@ -1,6 +1,10 @@
 # 資格学習管理アプリ「StudyTracker」
 
-**現行正式リリース v1.2.0（2027-01-01）**
+**v1.3.1 正式リリース承認済み（2027-01-01、GitHub公開前）**
+
+CR-003の公開タグ `v1.3.0` はMaven版が1.2.0のままのコミットを指すため、タグを維持してv1.3.1で版情報を補正した。業務機能・依存関係・DB定義に変更はなく、V3適用済みの環境では追加のDB移行は不要。[検証記録](docs/04_test/test-results.md#cr-003-補正候補版)を参照。
+
+**正式リリース v1.2.0（2027-01-01）**
 
 **正式リリース v1.1.0（2027-01-01）**
 
@@ -93,9 +97,11 @@ Composeプロジェクトは `studytracker`。両DBが同じNamed Volume `studyt
 | `./scripts/study test` | `./mvnw test` | test / studytracker_test | studytracker_test_app / studytracker_test_migration |
 | `./scripts/study package` | `./mvnw package`（テスト含む） | test / studytracker_test | 同上 |
 
-DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-1.2.0.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
+DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-1.3.1.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
 
 `scripts/study` はプロジェクト内JDKを優先し、`.env` から選択環境の通常・移行各3項目を読み込む。URLは `jdbc:postgresql://127.0.0.1:5432/<DB名>`。外部のSpring設定、Compose設定や同名環境変数で上書きしない。`.env` をシェルで実行しない。秘密を含む環境変数一覧、展開済みCompose設定、コンテナの全設定、トレースを表示・共有しない。
+
+正式リリース用のJARはクリーンビルドを標準とする。検証対象のソースとpom.xmlを既存のビルド出力がない作業先に用意し、IDEの自動コンパイルと出力先を共有せず、上記のtest専用接続設定で全件試験とパッケージ作成を行う。JavaScriptの全件試験も実施する。採用するJARのファイル名・Manifestの版・SHA-256・起動結果を記録し、公開対象のソースと照合する。
 
 JARの生成から起動までの例は[テスト用JARの起動](#jarの起動テスト用)を参照。
 
@@ -120,7 +126,7 @@ env['SPRING_PROFILES_ACTIVE'] = profile
 java = '.local/jdk/Contents/Home/bin/java'
 if not os.access(java, os.X_OK):
     java = os.path.join(os.environ['JAVA_HOME'], 'bin/java')
-os.execve(java, [java, '-jar', 'target/studytracker-1.2.0.jar'], env)
+os.execve(java, [java, '-jar', 'target/studytracker-1.3.1.jar'], env)
 PYTHON
 ```
 
