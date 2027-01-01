@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+<html class="dashboard-page" lang="ja" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{common :: head('ダッシュボード')}"></head>
 <body>
 <header th:replace="~{common :: header}"></header>
@@ -13,6 +13,72 @@
       <div>今月<strong th:text="${totals.monthTime()}"></strong></div>
     </div>
   </section>
+  <section class="panel padded calendar" id="study-calendar" th:with="c=${calendar},d=${calendar.details}" aria-labelledby="calendar-title">
+    <p th:each="notice : ${c.notices}" class="alert alert-warning" role="alert" th:text="${notice}"></p>
+    <div class="calendar-head">
+      <h2 id="calendar-title">学習カレンダー</h2>
+      <form method="get" action="/dashboard#study-calendar" class="calendar-filter">
+        <input type="hidden" name="month" th:value="${c.month}">
+        <label for="cert-filter" class="visually-hidden">対象資格</label>
+        <select class="form-select" id="cert-filter" name="certificationId">
+          <option value="">すべての資格</option>
+          <option th:each="row : ${dashboard.items}" th:value="${row.item.id}"
+                  th:selected="${c.certificationId == row.item.id}" th:text="${row.item.label()}"></option>
+        </select>
+        <button class="btn btn-light">絞り込む</button>
+      </form>
+    </div>
+    <div class="calendar-head">
+      <nav class="month-nav" aria-label="表示月">
+        <a th:if="${c.previous() != null}" th:href="${c.monthUrl(c.previous()) + '#study-calendar'}" aria-label="前月">‹</a>
+        <span th:unless="${c.previous() != null}" aria-disabled="true">‹</span>
+        <strong th:text="|${c.month.year}年${c.month.monthValue}月|"></strong>
+        <a th:if="${c.next() != null}" th:href="${c.monthUrl(c.next()) + '#study-calendar'}" aria-label="翌月">›</a>
+        <span th:unless="${c.next() != null}" aria-disabled="true">›</span>
+        <a class="btn btn-light" th:href="${c.monthUrl(c.current) + '#study-calendar'}">今月</a>
+      </nav>
+      <div class="calendar-metrics">
+        <span>学習日数 <strong th:text="|${c.studyDays}日|"></strong></span>
+        <span>合計 <strong th:text="${c.totalTime()}"></strong></span>
+      </div>
+    </div>
+    <div class="month-grid">
+      <span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span><span>日</span>
+      <th:block th:each="day : ${c.cells}">
+        <span th:if="${day.date == null}" aria-hidden="true"></span>
+        <span th:if="${day.future}" class="day future" aria-disabled="true" th:text="${day.date.dayOfMonth}"></span>
+        <a th:if="${day.date != null and !day.future}" class="day"
+           th:classappend="${'heat-' + day.level + (day.today ? ' today' : '') + (day.selected ? ' selected' : '')}"
+           th:href="${c.dateUrl(day.date) + '#day-details'}" th:aria-label="${day.label()}"
+           th:attr="aria-current=${day.today ? 'date' : null},aria-describedby=${day.selected ? 'selected-day' : null}"
+           th:text="${day.date.dayOfMonth}"></a>
+      </th:block>
+    </div>
+    <div class="heat-key">
+      <span><i class="heat-0"></i>0分</span><span><i class="heat-1"></i>1〜29分</span>
+      <span><i class="heat-2"></i>30〜59分</span><span><i class="heat-3"></i>60〜119分</span>
+      <span><i class="heat-4"></i>120分以上</span>
+    </div>
+    <section th:if="${d != null}" id="day-details" tabindex="-1">
+      <span id="selected-day" class="visually-hidden">選択中</span>
+      <h3 th:text="|${d.label()}の学習記録|"></h3>
+      <p th:text="|全${d.count}件　合計 ${d.totalTime()}|"></p>
+      <p th:if="${d.count == 0}">この日の学習記録はありません。</p>
+      <article class="daily-record" th:each="entry : ${d.records}">
+        <small th:text="|記録ID ${entry.id}|"></small>
+        <strong th:text="${entry.certification.label()}"></strong>
+        <span th:text="${entry.category}"></span>
+        <strong th:text="${entry.duration}"></strong>
+        <p class="record-memo" th:if="${!#strings.isEmpty(entry.memo)}" th:text="${entry.memo}"></p>
+      </article>
+      <nav class="d-flex justify-content-center align-items-center gap-3 mt-3" aria-label="日別詳細のページ" th:if="${d.count > 0}">
+        <a class="btn btn-light" th:if="${d.page > 1}" th:href="${c.pageUrl(d.page - 1) + '#day-details'}">前へ</a>
+        <span th:text="|${d.page} / ${d.pages}|"></span>
+        <a class="btn btn-light" th:if="${d.page < d.pages}" th:href="${c.pageUrl(d.page + 1) + '#day-details'}">次へ</a>
+      </nav>
+    </section>
+  </section>
+  <script src="/study-calendar.js" defer></script>
   <div class="panel empty text-center" th:if="${dashboard.items.isEmpty()}">
     <p>資格がありません。資格一覧から最初の資格を登録しましょう。</p>
     <a class="btn btn-primary mt-3" th:href="@{/certifications}">資格一覧へ</a>

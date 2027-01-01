@@ -408,6 +408,10 @@ class ProgressIntegrationTest {
                 em.clear();
                 long start = stats.getPrepareStatementCount();
                 var response = mvc.perform(get("/dashboard")).andExpect(status().isOk()).andReturn();
+                assertEquals(size == 0 ? 1 : 3, stats.getPrepareStatementCount() - start);
+                em.clear();
+                start = stats.getPrepareStatementCount();
+                service.dashboard();
                 assertEquals(size == 0 ? 1 : 2, stats.getPrepareStatementCount() - start);
                 var dashboard = (CertificationService.Dashboard) response.getModelAndView().getModel().get("dashboard");
                 assertEquals(size, dashboard.items().size());
