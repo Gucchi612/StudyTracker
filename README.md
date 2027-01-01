@@ -1,5 +1,7 @@
 # 資格学習管理アプリ「StudyTracker」
 
+**現在のビルドは v1.1.0 リリース候補です。正式リリース日は未定です。**
+
 **初回正式リリース v1.0.0（2027-01-01 正式完了承認）**
 
 StudyTrackerは、個人のPCで資格ごとの学習時間と試験予定を管理する日本語Webアプリです。起動後は[ダッシュボード](http://127.0.0.1:8080/)から資格を登録し、詳細画面で学習記録を追加します。
@@ -88,7 +90,7 @@ Composeプロジェクトは `studytracker`。両DBが同じNamed Volume `studyt
 | `./scripts/study test` | `./mvnw test` | test / studytracker_test | studytracker_test_app / studytracker_test_migration |
 | `./scripts/study package` | `./mvnw package`（テスト含む） | test / studytracker_test | 同上 |
 
-DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-1.0.0.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
+DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-1.1.0.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
 
 `scripts/study` はプロジェクト内JDKを優先し、`.env` から選択環境の通常・移行各3項目を読み込む。URLは `jdbc:postgresql://127.0.0.1:5432/<DB名>`。外部のSpring設定、Compose設定や同名環境変数で上書きしない。`.env` をシェルで実行しない。秘密を含む環境変数一覧、展開済みCompose設定、コンテナの全設定、トレースを表示・共有しない。
 
@@ -115,7 +117,7 @@ env['SPRING_PROFILES_ACTIVE'] = profile
 java = '.local/jdk/Contents/Home/bin/java'
 if not os.access(java, os.X_OK):
     java = os.path.join(os.environ['JAVA_HOME'], 'bin/java')
-os.execve(java, [java, '-jar', 'target/studytracker-1.0.0.jar'], env)
+os.execve(java, [java, '-jar', 'target/studytracker-1.1.0.jar'], env)
 PYTHON
 ```
 
@@ -152,6 +154,12 @@ PYTHON
 2. 詳細の「資格を削除」で資格名・ID・試験予定日を確認する。取り消して再読込し、資格が残ることを確認する。
 3. その資格に記録を1件登録し、詳細で資格削除を承諾する。「学習記録があるため削除できません」と表示され、資格と記録が残ることを確認する。
 4. 学習記録一覧でその記録だけを削除し、再び詳細で資格削除を承諾する。一覧で成功通知と対象IDの消失を確認する。Ctrl+Cでアプリを止める。
+
+## 月間学習カレンダー（F-013、v1.1.0リリース候補）
+
+1. ダッシュボードの全資格サマリーの下に、日本時間の今月が表示される。左右の矢印で月を移動し、「今月」で戻る。未来日は選択できない。
+2. 資格名とIDを確認して「絞り込む」を押す。「すべての資格」で解除する。選択した月と資格の学習日数・時間はカレンダー内に表示され、上のサマリーと下の資格別進捗は変わらない。
+3. 日付にポインターを合わせるかTabで移動すると、曜日と合計時間を確認できる。クリック、Enter、タップで下に明細が開く。記録IDの降順で50件ずつ表示し、合計は全ページ分。別の日を選ぶと先頭ページに戻り、月・資格の変更で閉じる。
 
 ## 資格別の進捗と試験情報（反復6）
 

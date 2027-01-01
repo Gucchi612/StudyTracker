@@ -45,4 +45,26 @@ public interface StudyRecordRepository extends JpaRepository<StudyRecord, Long> 
 
     @EntityGraph(attributePaths = "certification")
     Page<StudyRecord> findByCertificationId(long certificationId, Pageable pageable);
+
+    record DailyTotal(LocalDate date, long minutes, long count) {}
+
+    String DAILY = """
+            select study_date, sum(duration_minutes), count(*)
+            from study.study_records where study_date between :start and :end
+            """;
+
+    @Query(value = DAILY + " group by study_date", nativeQuery = true)
+    List<DailyTotal> daily(LocalDate start, LocalDate end);
+
+    @Query(value = DAILY + " and certification_id = :id group by study_date", nativeQuery = true)
+    List<DailyTotal> dailyFor(LocalDate start, LocalDate end, long id);
+
+    @Query("select r from StudyRecord r join fetch r.certification where r.studyDate = :date order by r.id desc")
+    List<StudyRecord> onDate(LocalDate date, Pageable pageable);
+
+    @Query("""
+            select r from StudyRecord r join fetch r.certification
+            where r.studyDate = :date and r.certification.id = :id order by r.id desc
+            """)
+    List<StudyRecord> onDateFor(LocalDate date, long id, Pageable pageable);
 }

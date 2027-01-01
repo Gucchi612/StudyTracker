@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.studytracker.dto.CalendarQuery;
 import com.studytracker.entity.ExamResult;
 import com.studytracker.entity.LearningStatus;
 import com.studytracker.form.CertificationForm;
@@ -37,8 +38,10 @@ public class CertificationController {
     }
 
     @GetMapping("/dashboard")
-    String dashboard(Model model) {
-        model.addAttribute("dashboard", service.dashboard());
+    String dashboard(@RequestParam MultiValueMap<String, String> params, Model model) {
+        var page = service.dashboard(CalendarQuery.from(params));
+        model.addAttribute("dashboard", page.dashboard());
+        model.addAttribute("calendar", page.calendar());
         return "dashboard";
     }
 

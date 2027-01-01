@@ -27,3 +27,6 @@ CertificationService は Clock からJSTの基準日を決め、期間・達成�
 
 ## 反復7（F-012、F-002・010の経路確定）
 CertificationController がトップとSCR-001を担当。CertificationService は既存の Detail 生成処理を共用し、Dashboard（全体の StudyTotals、ID順の Detail 一覧）を返す。StudyRecordRepository は既存SUM式を資格IDでGROUP BYし、明細を読み込まない。
+
+## CR-001（F-013）
+CertificationController は CalendarQuery でGET条件を受け、CertificationService が既存 Dashboard と StudyCalendarView をまとめて取得する。StudyCalendarService は条件補正・月間セルと指標の生成を担当。StudyRecordRepository は従来集計と独立した日別集計、詳細取得を担当。

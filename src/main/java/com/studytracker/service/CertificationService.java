@@ -15,6 +15,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
+import com.studytracker.dto.CalendarQuery;
+import com.studytracker.dto.StudyCalendarView;
 import com.studytracker.dto.CertificationView;
 import com.studytracker.dto.StudyTotals;
 import com.studytracker.entity.Certification;
@@ -34,10 +36,12 @@ public class CertificationService {
     private final CertificationRepository repository;
     private final StudyRecordRepository records;
     private final Clock clock;
+    private final StudyCalendarService calendar;
 
     public CertificationService(CertificationRepository repository, StudyRecordRepository records, Clock clock) {
         this.clock = clock.withZone(ZoneId.of("Asia/Tokyo"));
         this.records = records;
+        this.calendar = new StudyCalendarService(records);
         this.repository = repository;
     }
 
@@ -120,7 +124,19 @@ public class CertificationService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Dashboard dashboard() {
+        return dashboard(LocalDate.now(clock));
+    }
+
+    public record DashboardPage(Dashboard dashboard, StudyCalendarView calendar) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public DashboardPage dashboard(CalendarQuery query) {
         LocalDate today = LocalDate.now(clock);
+        var summary = dashboard(today);
+        return new DashboardPage(summary, calendar.calendar(query, today, summary.items()));
+    }
+
+    private Dashboard dashboard(LocalDate today) {
         var items = repository.findAll(Sort.by("id"));
         if (items.isEmpty()) {
             return new Dashboard(StudyTotals.ZERO, List.of());
