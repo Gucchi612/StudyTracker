@@ -236,3 +236,6 @@ TBD-001-01〜15・002-01〜03は画面第10章とDB第9・12章、003-01〜08は
 ## CR-002
 
 同一オリジン・プロファイル内でlocalStorageとWeb Locksを共有しstorageイベントで同期。時計・Web Audioは端末側、計測中の定期通信なし。保存値は未検証入力として扱い、POSTはCSRF必須。DB接続・表・移行は変更しない。
+
+## CR-003 共通UIと画像配信
+Bootstrap 5.3.8のCSS・JSをローカル配信。共通FragmentでOffcanvasと画像を表示。資格POSTはmultipart（ファイル2MiB、リクエスト3MiB）、従来のCSRFを適用。Java 21 ImageIOで変換し、JPAと同じDataSourceのJdbcClientでBYTEAを保存。画像GETは /certifications/{id}/icon。PNGまたは未設定時は標準画像への302、いずれもno-cache。資格なしは404。

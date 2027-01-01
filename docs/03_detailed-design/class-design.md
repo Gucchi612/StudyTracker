@@ -34,3 +34,8 @@ CertificationController は CalendarQuery でGET条件を受け、CertificationS
 ## CR-002
 
 study-timer-coreは時刻を受け取る純粋な遷移、storageは検証と排他、study-timerは画面・音・HTTP。StudyTimerControllerがCertificationService.list、StudyRecordInputValidator（手動と共用）、StudyRecordService.registerを利用。TimerRegistrationsはセッション単位の同期処理。
+
+## CR-003 F-015
+表示用の重複番号と画像有無は全資格から一括取得し、画面の絞り込みとは独立させる。画像検証・縮小はService、画像SQLは専用Repository、HTTP入出力はControllerに置く。画像バイナリは通常の資格取得に含めない。
+
+Certificationの読取専用Formulaで同名同日内の順位と画像有無を取得しCertificationViewで表示。CertificationIconServiceはJPEG・PNGを2MiB、各辺4096px、1600万画素まで検査し、縦横比を保ち最大256pxのPNGに再描画する。CertificationServiceからCertificationIconRepositoryを呼び、同じPNGの再設定では更新しない。

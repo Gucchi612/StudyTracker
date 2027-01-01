@@ -281,8 +281,8 @@ class StudyRecordIntegrationTest {
                     .andExpect(content().string(containsString("学習記録がありません")))
                     .andExpect(content().string(not(containsString("学習記録のページ"))));
         }
-        mvc.perform(get(PATH)).andExpect(content().string(containsString("ID " + id + "・試験予定日")))
-                .andExpect(content().string(containsString("ID " + other + "・試験予定日")));
+        mvc.perform(get(PATH)).andExpect(content().string(containsString("同名資格（1）（試験予定日 2027/01/01）")))
+                .andExpect(content().string(containsString("同名資格（2）（試験予定日 2027/01/01）")));
     }
 
     @ParameterizedTest
@@ -309,7 +309,7 @@ class StudyRecordIntegrationTest {
         var migration = new CheckedDataSource("studytracker_test", "studytracker_test_migration",
                 environment.getRequiredProperty("spring.flyway.password"));
         var history = new JdbcTemplate(migration);
-        assertEquals(List.of("1", "2"), history.queryForList(
+        assertEquals(List.of("1", "2", "3"), history.queryForList(
                 "select version from study.flyway_schema_history where success order by installed_rank", String.class));
         assertTrue(history.queryForObject("select tableowner=current_user from pg_tables where schemaname='study' and tablename='study_records'", Boolean.class));
         assertEquals(3, jdbc.queryForObject("select count(*) from pg_indexes where schemaname='study' and tablename='study_records'", Integer.class));
@@ -391,7 +391,7 @@ class StudyRecordIntegrationTest {
         mvc.perform(get(edit(id)).param("filterId", "" + owner).param("page", "2"))
                 .andExpect(content().string(containsString("学習記録編集")))
                 .andExpect(content().string(containsString("記録ID " + id)))
-                .andExpect(content().string(containsString("同名資格（ID " + owner)))
+                .andExpect(content().string(containsString("同名資格（試験予定日 2027/01/01）")))
                 .andExpect(content().string(not(containsString("name=\"certificationId\""))))
                 .andExpect(content().string(containsString("value=\"800\"")))
                 .andExpect(content().string(containsString("問1\n問2")))

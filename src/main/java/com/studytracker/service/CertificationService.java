@@ -23,6 +23,8 @@ import com.studytracker.entity.Certification;
 import com.studytracker.entity.ExamResult;
 import com.studytracker.form.CertificationForm;
 import com.studytracker.repository.CertificationRepository;
+import com.studytracker.repository.CertificationIconRepository;
+import com.studytracker.service.CertificationIconService.Change;
 import com.studytracker.repository.StudyRecordRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
@@ -35,10 +37,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class CertificationService {
     private final CertificationRepository repository;
     private final StudyRecordRepository records;
+    private final CertificationIconRepository icons;
     private final Clock clock;
     private final StudyCalendarService calendar;
 
-    public CertificationService(CertificationRepository repository, StudyRecordRepository records, Clock clock) {
+    public CertificationService(CertificationRepository repository, StudyRecordRepository records,
+                                CertificationIconRepository icons, Clock clock) {
+        this.icons = icons;
         this.clock = clock.withZone(ZoneId.of("Asia/Tokyo"));
         this.records = records;
         this.calendar = new StudyCalendarService(records);
@@ -46,10 +51,20 @@ public class CertificationService {
     }
 
     @Transactional
-    public long register(CertificationForm form) {
+    public long register(CertificationForm form, Change change) {
         var certification = new Certification(form.name(), form.date(), Integer.parseInt(form.targetMinutes()),
                 form.learningStatus(), form.examResult());
-        return repository.save(certification).getId();
+        long id = repository.save(certification).getId();
+        if (change.png() != null) icons.replace(id, change.png());
+        return id;
+    }
+
+    public Optional<byte[]> icon(long id) {
+        return icons.find(id);
+    }
+
+    public boolean exists(long id) {
+        return repository.existsById(id);
     }
 
     public Optional<CertificationForm> editForm(long id) {
@@ -59,7 +74,7 @@ public class CertificationService {
     }
 
     @Transactional
-    public boolean update(long id, CertificationForm form) {
+    public boolean update(long id, CertificationForm form, Change change) {
         var item = repository.findOneById(id);
         if (item.isEmpty()) {
             return false;
@@ -67,6 +82,9 @@ public class CertificationService {
         // 管理中のEntityの変更検知に任せ、同値なら監査日時も更新しない。
         item.get().update(form.name(), form.date(), Integer.parseInt(form.targetMinutes()),
                 form.learningStatus(), form.examResult());
+        boolean changed = change.remove() ? icons.delete(id)
+                : change.png() != null && icons.replace(id, change.png());
+        if (changed) item.get().markIconChanged(clock.instant());
         return true;
     }
 

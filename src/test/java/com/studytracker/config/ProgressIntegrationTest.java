@@ -11,6 +11,7 @@ import com.studytracker.dto.StudyTotals;
 import com.studytracker.entity.ExamResult;
 import com.studytracker.entity.LearningStatus;
 import com.studytracker.repository.CertificationRepository;
+import com.studytracker.repository.CertificationIconRepository;
 import com.studytracker.repository.StudyRecordRepository;
 import com.studytracker.service.CertificationService;
 import jakarta.persistence.EntityManager;
@@ -46,6 +47,7 @@ class ProgressIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired EntityManager em;
     @Autowired CertificationRepository certifications;
+    @Autowired CertificationIconRepository icons;
     @Autowired StudyRecordRepository records;
     @Autowired CertificationService service;
 
@@ -55,7 +57,7 @@ class ProgressIntegrationTest {
     }
 
     private CertificationService at(String instant) {
-        return new CertificationService(certifications, records, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
+        return new CertificationService(certifications, records, icons, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
     }
 
     private long owner(String status, String result) {
@@ -343,7 +345,7 @@ class ProgressIntegrationTest {
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         int pos = -1;
         for (long id : List.of(a, b, c)) {
-            int next = html.indexOf("ID " + id + "・");
+            int next = html.indexOf("href=\"/certifications/" + id + "\"");
             assertTrue(next > pos);
             pos = next;
         }
@@ -386,8 +388,8 @@ class ProgressIntegrationTest {
                 .param("confirmation", token)).andExpect(redirectedUrl("/certifications"));
         em.flush();
         em.clear();
-        mvc.perform(get("/dashboard")).andExpect(content().string(not(containsString("ID " + id + "・"))))
-                .andExpect(content().string(containsString("ID " + other + "・")))
+        mvc.perform(get("/dashboard")).andExpect(content().string(not(containsString("href=\"/certifications/" + id + "\""))))
+                .andExpect(content().string(containsString("href=\"/certifications/" + other + "\"")))
                 .andExpect(content().string(containsString("累計<strong>1時間")));
     }
 

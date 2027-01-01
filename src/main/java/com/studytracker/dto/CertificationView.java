@@ -6,16 +6,21 @@ import com.studytracker.entity.Certification;
 import com.studytracker.entity.LearningStatus;
 
 public record CertificationView(long id, String name, String examDate, String targetTime,
-                                LearningStatus status, String result, Instant updatedAt) {
+                                LearningStatus status, String result, Instant updatedAt, long ordinal, boolean icon) {
     public static CertificationView from(Certification entity) {
         var date = entity.getExamDate();
         return new CertificationView(entity.getId(), entity.getName(),
                 date == null ? "未設定" : date.toString().replace("+", "").replace('-', '/'),
-                formatMinutes(entity.getTargetMinutes()), entity.getStatus(), entity.getResult().getLabel(), entity.getUpdatedAt());
+                formatMinutes(entity.getTargetMinutes()), entity.getStatus(), entity.getResult().getLabel(), entity.getUpdatedAt(),
+                entity.getOrdinal(), entity.hasIcon());
+    }
+
+    public String displayName() {
+        return ordinal == 0 ? name : name + "（" + ordinal + "）";
     }
 
     public String label() {
-        return name + "（ID " + id + "・試験予定日 " + examDate + "）";
+        return displayName() + "（試験予定日 " + examDate + "）";
     }
 
     static String formatMinutes(long minutes) {

@@ -29,12 +29,12 @@
       <span>資格名・試験予定日</span><span>目標学習時間</span><span>学習ステータス</span><span>試験結果</span>
     </div>
     <div class="row-grid entry" th:each="item : ${items}">
-      <a class="identity stretched-link" th:aria-label="|${item.label()} の詳細|" th:href="@{/certifications/{id}(id=${item.id})}"><strong th:text="${item.name}"></strong><small th:text="|（ID ${item.id}・試験予定日 ${item.examDate}）|"></small></a>
+      <a class="identity stretched-link" th:aria-label="|${item.label()} の詳細|" th:href="@{/certifications/{id}(id=${item.id})}"><img th:replace="~{common :: icon(${item},40)}"><strong th:text="${item.displayName()}"></strong><small th:text="|（試験予定日 ${item.examDate}）|"></small></a>
       <span><span class="mobile-label">目標 </span><span th:text="${item.targetTime}"></span></span>
       <span th:replace="~{common :: status(${item.status})}"></span>
       <span th:text="${item.result}"></span>
       <a class="edit-link" th:href="@{/certifications/{id}/edit(id=${item.id})}"
-         th:aria-label="|ID ${item.id} の資格を編集|">編集</a>
+         th:aria-label="|${item.label()} を編集|">編集</a>
     </div>
   </div>
 </main>

@@ -19,17 +19,17 @@
     <input th:if="${editId != null and filterId != null}" type="hidden" name="filterId" th:value="${filterId}">
     <div class="field" th:if="${editId != null}">
       <strong>対象資格</strong> <small>変更不可</small>
-      <div class="identity mt-2" th:text="${owner.label()}"></div>
+      <div class="identity mt-2"><img th:replace="~{common :: icon(${owner},32)}"><span th:text="${owner.label()}"></span></div>
       <div class="invalid-feedback d-block" th:text="${issues['certificationId']}"></div>
     </div>
     <div class="field" th:if="${editId == null}">
       <label for="certificationId">対象資格 <span class="required">必須</span></label>
-      <select class="form-select" id="certificationId" name="certificationId" required aria-describedby="target-info"
+      <span class="icon-select"><img th:replace="~{common :: icon(${null},32)}"><select class="form-select" id="certificationId" name="certificationId" required aria-describedby="target-info"
               th:classappend="${issues.containsKey('certificationId')} ? 'is-invalid'">
         <option value="">資格を選択してください</option>
-        <option th:each="item : ${options}" th:value="${item.id}" th:text="${item.label()}"
+        <option th:each="item : ${options}" th:data-icon="${item.icon}" th:value="${item.id}" th:text="${item.label()}"
                 th:selected="${#strings.toString(item.id) == form.certificationId}"></option>
-      </select>
+      </select></span>
       <div id="target-info" class="invalid-feedback" th:text="${issues['certificationId']}"></div>
     </div>
     <div class="field">

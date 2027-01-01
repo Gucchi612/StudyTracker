@@ -14,6 +14,7 @@ import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Formula;
 import org.hibernate.type.SqlTypes;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
@@ -51,6 +52,24 @@ public class Certification {
     @Column(nullable = false)
     @LastModifiedDate
     private Instant updatedAt;
+
+    // 絞り込み後も全資格を基準にする。未設定の日付同士も同じグループとする。
+    @Formula("""
+            (select case when count(*) > 1 then count(case when c.id <= id then 1 end) else 0 end
+             from study.certifications c where c.name = name and c.exam_date is not distinct from exam_date)
+            """)
+    private long ordinal;
+
+    public long getOrdinal() { return ordinal; }
+
+    @Formula("exists (select 1 from study.certification_icons i where i.certification_id = id)")
+    private boolean icon;
+
+    public boolean hasIcon() { return icon; }
+
+    public void markIconChanged(Instant now) {
+        updatedAt = now;
+    }
 
     protected Certification() {}
 

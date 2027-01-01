@@ -2,6 +2,9 @@ server:
   address: 127.0.0.1
   port: 8080
 spring:
+  servlet.multipart:
+    max-file-size: 2MB
+    max-request-size: 3MB
   autoconfigure:
     exclude:
       - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
