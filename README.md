@@ -1,5 +1,7 @@
 # 資格学習管理アプリ「StudyTracker」
 
+**初回正式リリース v1.0.0（2027-01-01 正式完了承認）**
+
 StudyTrackerは、個人のPCで資格ごとの学習時間と試験予定を管理する日本語Webアプリです。起動後は[ダッシュボード](http://127.0.0.1:8080/)から資格を登録し、詳細画面で学習記録を追加します。
 
 ## 実装済み機能
@@ -86,7 +88,7 @@ Composeプロジェクトは `studytracker`。両DBが同じNamed Volume `studyt
 | `./scripts/study test` | `./mvnw test` | test / studytracker_test | studytracker_test_app / studytracker_test_migration |
 | `./scripts/study package` | `./mvnw package`（テスト含む） | test / studytracker_test | 同上 |
 
-DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-0.0.1-SNAPSHOT.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
+DB起動後、テスト用アプリを止めて実行する。空のテスト用業務表を前提とするケースがある。既存データがあれば消さず、隔離方法を確認する。終了コード0、BUILD SUCCESS、失敗・エラー・スキップ0件を確認する。JARは `target/studytracker-1.0.0.jar`。生成時の接続先と起動時の接続先は別に選ぶ。
 
 `scripts/study` はプロジェクト内JDKを優先し、`.env` から選択環境の通常・移行各3項目を読み込む。URLは `jdbc:postgresql://127.0.0.1:5432/<DB名>`。外部のSpring設定、Compose設定や同名環境変数で上書きしない。`.env` をシェルで実行しない。秘密を含む環境変数一覧、展開済みCompose設定、コンテナの全設定、トレースを表示・共有しない。
 
@@ -113,7 +115,7 @@ env['SPRING_PROFILES_ACTIVE'] = profile
 java = '.local/jdk/Contents/Home/bin/java'
 if not os.access(java, os.X_OK):
     java = os.path.join(os.environ['JAVA_HOME'], 'bin/java')
-os.execve(java, [java, '-jar', 'target/studytracker-0.0.1-SNAPSHOT.jar'], env)
+os.execve(java, [java, '-jar', 'target/studytracker-1.0.0.jar'], env)
 PYTHON
 ```
 
