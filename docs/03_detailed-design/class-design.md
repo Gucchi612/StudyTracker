@@ -30,3 +30,7 @@ CertificationController がトップとSCR-001を担当。CertificationService �
 
 ## CR-001（F-013）
 CertificationController は CalendarQuery でGET条件を受け、CertificationService が既存 Dashboard と StudyCalendarView をまとめて取得する。StudyCalendarService は条件補正・月間セルと指標の生成を担当。StudyRecordRepository は従来集計と独立した日別集計、詳細取得を担当。
+
+## CR-002
+
+study-timer-coreは時刻を受け取る純粋な遷移、storageは検証と排他、study-timerは画面・音・HTTP。StudyTimerControllerがCertificationService.list、StudyRecordInputValidator（手動と共用）、StudyRecordService.registerを利用。TimerRegistrationsはセッション単位の同期処理。

@@ -66,6 +66,12 @@ class StudyRecordIntegrationTest {
                 """, Long.class, status, result);
     }
 
+    @Test
+    void manualRegistrationWithoutTimerTicket() throws Exception {
+        var data = fields(certification());
+        mvc.perform(post(PATH).params(data).with(csrf())).andExpect(status().is3xxRedirection());
+    }
+
     private long certification() {
         return certification("NOT_STARTED", "NOT_TAKEN");
     }

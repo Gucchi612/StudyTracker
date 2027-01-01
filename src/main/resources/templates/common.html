@@ -18,7 +18,8 @@
     </a>
     <a class="nav-item" th:classappend="${dashboard != null} ? 'current'" th:href="@{/dashboard}">ダッシュボード</a>
     <a class="nav-item" th:classappend="${dashboard == null and records == null and categories == null} ? 'current'" th:href="@{/certifications}">資格一覧</a>
-    <a class="nav-item" th:classappend="${records != null or categories != null} ? 'current'" th:href="@{/study-records}">学習記録一覧</a>
+    <a class="nav-item" th:classappend="${timerPage == null and (records != null or categories != null)} ? 'current'" th:href="@{/study-records}">学習記録一覧</a>
+    <a class="nav-item" th:classappend="${timerPage != null} ? 'current'" th:href="@{/study-timer}">学習タイマー</a>
   </nav>
 </header>
 <span th:fragment="status(value)" class="status" th:classappend="${value.name()}" th:text="${value.label}"></span>

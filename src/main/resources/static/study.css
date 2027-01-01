@@ -180,3 +180,17 @@ label { display: block; font-weight: 600; margin-bottom: 7px; }
   .daily-record small { grid-column: 1 / -1; }
 }
 .dashboard-page { scroll-behavior: auto; }
+
+/* 学習タイマー */
+header nav.wrap { flex-wrap: wrap; }
+.timer.wrap { max-width: 800px; }
+.timer-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.timer label:not(.btn) { display: block; min-width: 0; font-weight: 600; margin-bottom: 12px; }
+.timer :is(.form-select,.form-control) { margin-top: 6px; }
+.timer-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0; }
+.timer .btn-check:checked + label { background: var(--teal); border-color: var(--teal); color: white; }
+.timer #phase { margin: 24px 0 0; }
+.timer #clock { font: 650 clamp(32px, 10vw, 76px)/1.5 system-ui; font-variant-numeric: tabular-nums; color: var(--teal); }
+.timer #summary { overflow-wrap: anywhere; }
+.timer #audio { text-align: center; font-size: 14px; }
+.timer #audioNote { color: var(--muted); text-align: center; }

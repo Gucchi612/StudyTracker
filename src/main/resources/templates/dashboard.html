@@ -4,7 +4,7 @@
 <body>
 <header th:replace="~{common :: header}"></header>
 <main class="wrap">
-  <h1>ダッシュボード</h1>
+  <div class="d-flex align-items-center justify-content-between flex-wrap mb-3"><h1>ダッシュボード</h1><a class="btn btn-primary" th:href="@{/study-timer}">学習を開始</a></div>
   <section class="panel padded overview" th:with="totals=${dashboard.totals}">
     <h2>全資格の学習時間</h2>
     <div class="overview-times">
